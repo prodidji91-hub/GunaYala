@@ -1,10 +1,27 @@
 import { createClient } from '@supabase/supabase-js';
 import { dispatchBookingEmails } from './emailService.js';
+import {
+  isServerPersistentBookingRulesEnabled,
+  loadAuthoritativeBookingRulesConfig,
+  validateNewBookingAgainstRules,
+} from '../../src/services/bookingRulesService.js';
+import {
+  KNOWN_DAY_TOUR_PACKAGE_IDS,
+  KNOWN_OVERNIGHT_PACKAGE_IDS,
+  resolveBookingPackageContext,
+} from '../../src/utils/bookingRules.js';
 
 interface NetlifyEvent {
   httpMethod: string;
   body: string | null;
   headers: Record<string, string | undefined>;
+}
+
+export interface BookingRequestDependencies {
+  supabaseClient?: any;
+  bookingRulesSupabaseClient?: any;
+  envOverride?: Record<string, string | undefined>;
+  now?: Date;
 }
 
 // Generate unique booking reference GNY-XXXXXX
@@ -14,13 +31,13 @@ function generateBookingReference(): string {
 }
 
 // Calculate current Panama calendar date directly using Intl.DateTimeFormat
-export function getPanamaTodayISO(): string {
+export function getPanamaTodayISO(now: Date = new Date()): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/Panama',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-  }).formatToParts(new Date());
+  }).formatToParts(now);
 
   const year = parts.find((p) => p.type === 'year')?.value || '1970';
   const month = parts.find((p) => p.type === 'month')?.value || '01';
@@ -50,7 +67,10 @@ export function isValidCalendarDate(dateStr: string): boolean {
   );
 }
 
-export const handler = async (event: NetlifyEvent) => {
+export async function executeBookingRequest(
+  event: NetlifyEvent,
+  deps: BookingRequestDependencies = {}
+) {
   const requestId = `req_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
   // CORS Preflight
@@ -88,6 +108,7 @@ export const handler = async (event: NetlifyEvent) => {
     const email = (data.email || data.customerEmail || '').trim().toLowerCase();
     const phone = (data.phone || data.whatsapp || data.customerPhone || '').trim();
     const bookingType = (data.bookingType || 'overnight') as 'overnight' | 'day-trip' | 'private-charter';
+    const requestedPackageId = String(data.packageId || data.dayTourPackageId || data.experienceId || '').trim() || null;
     const experienceTitle = String(data.experienceTitle || data.experience_interest || 'Guna Yala Island Experience').trim();
     const targetDate = String(data.targetDate || data.arrival_date || '').trim();
     const departureDate = String(data.departureDate || data.departure_date || '').trim();
@@ -162,7 +183,7 @@ export const handler = async (event: NetlifyEvent) => {
     }
 
     // 3. STRICT CALENDAR DATE & PANAMA TIMEZONE VALIDATION
-    const todayPanamaISO = getPanamaTodayISO();
+    const todayPanamaISO = getPanamaTodayISO(deps.now);
 
     if (targetDate) {
       if (!isValidCalendarDate(targetDate)) {
@@ -198,11 +219,74 @@ export const handler = async (event: NetlifyEvent) => {
       }
     }
 
-    // 4. REQUIRE SERVER-SIDE CREDENTIALS ONLY (No VITE_ client key fallback)
-    const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
-    const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+    // 3B. AUTHORITATIVE CMS BOOKING RULES ENFORCEMENT (FOR NEW REQUESTS)
+    //     - Excludes private-charter & sailing experiences automatically
+    //     - Preserves flexible-date overnight inquiries (empty targetDate) while checking party limits
+    //     - Fails closed (503) if persistent rules are enabled and temporarily unavailable
+    const envOverride = deps.envOverride;
+    const supabaseUrl = (envOverride?.SUPABASE_URL ?? process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? '').trim();
+    const supabaseServiceKey = (envOverride?.SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY ?? '').trim();
 
-    if (!supabaseUrl || !supabaseServiceKey) {
+    let bookingRulesSupabaseClient = deps.bookingRulesSupabaseClient || deps.supabaseClient;
+    if (isServerPersistentBookingRulesEnabled(envOverride) && !bookingRulesSupabaseClient && supabaseUrl && supabaseServiceKey) {
+      bookingRulesSupabaseClient = createClient(supabaseUrl, supabaseServiceKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+    }
+
+    const loadedBookingRules = await loadAuthoritativeBookingRulesConfig({
+      forceRefresh: true,
+      authority: 'server',
+      envOverride,
+      supabaseClient: bookingRulesSupabaseClient,
+    });
+
+    if (!loadedBookingRules.ok) {
+      return {
+        statusCode: 503,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          success: false,
+          dbSaved: false,
+          bookingRulesUnavailable: true,
+          errorCode: loadedBookingRules.errorCode,
+          error: loadedBookingRules.userMessage[customerLanguage],
+          userMessage: loadedBookingRules.userMessage,
+          requestId,
+        }),
+      };
+    }
+
+    const bookingRuleEval = validateNewBookingAgainstRules({
+      config: loadedBookingRules.config,
+      bookingType,
+      packageId: requestedPackageId,
+      experienceTitle,
+      targetDate,
+      adults,
+      children,
+      now: deps.now,
+    });
+
+    if (!bookingRuleEval.valid) {
+      return {
+        statusCode: bookingRuleEval.statusCode || 400,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          success: false,
+          dbSaved: false,
+          bookingRuleViolation: true,
+          errorCode: bookingRuleEval.errorCode,
+          error: bookingRuleEval.error?.[customerLanguage] || bookingRuleEval.error?.en,
+          userMessage: bookingRuleEval.error,
+          appliedMaxPassengers: bookingRuleEval.appliedMaxPassengers,
+          requestId,
+        }),
+      };
+    }
+
+    // 4. REQUIRE SERVER-SIDE CREDENTIALS ONLY (No VITE_ client key fallback)
+    if (!deps.supabaseClient && (!supabaseUrl || !supabaseServiceKey)) {
       console.error(`[BookingRequest] Request ${requestId} failed: Missing required server-side Supabase credentials (SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY).`);
       return {
         statusCode: 500,
@@ -216,7 +300,7 @@ export const handler = async (event: NetlifyEvent) => {
       };
     }
 
-    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+    const supabase = deps.supabaseClient || createClient(supabaseUrl, supabaseServiceKey);
     const initialBookingReference = generateBookingReference();
 
     const customerSubject = customerLanguage === 'es'
@@ -303,6 +387,38 @@ export const handler = async (event: NetlifyEvent) => {
       };
     }
 
+    // 5B. POPULATE VALIDATED CANONICAL experience_id FOR NEW BOOKINGS ONLY (NON-BLOCKING)
+    //     - Excludes sailing/private charters and idempotent replays
+    //     - Validates strictly against canonical package IDs
+    const canonicalPkgContext = resolveBookingPackageContext({
+      bookingType,
+      packageId: requestedPackageId,
+      experienceTitle,
+    });
+    const resolvedCanonicalExperienceId =
+      !canonicalPkgContext.isExcluded &&
+      canonicalPkgContext.packageId &&
+      ((KNOWN_DAY_TOUR_PACKAGE_IDS as readonly string[]).includes(canonicalPkgContext.packageId) ||
+        (KNOWN_OVERNIGHT_PACKAGE_IDS as readonly string[]).includes(canonicalPkgContext.packageId))
+        ? canonicalPkgContext.packageId
+        : null;
+
+    if (!rpcData.idempotent_replay && resolvedCanonicalExperienceId && typeof supabase?.from === 'function') {
+      try {
+        const bookingTable = supabase.from('booking_requests');
+        if (bookingTable && typeof bookingTable.update === 'function') {
+          await bookingTable
+            .update({ experience_id: resolvedCanonicalExperienceId })
+            .eq('booking_reference', rpcData.booking_reference);
+        }
+      } catch (expErr: any) {
+        console.warn(
+          `[BookingRequest] Request ${requestId} experience_id update warning (booking preserved):`,
+          expErr?.message || expErr
+        );
+      }
+    }
+
     // 6. DISPATCH TRANSACTIONAL EMAILS (NON-BLOCKING FOR BOOKING PERSISTENCE)
     // - Concurrency safe: skips sending on idempotent retransmission
     // - Dry-run safe: withholds delivery while domain gunayalapanama.com is pending verification
@@ -370,5 +486,9 @@ export const handler = async (event: NetlifyEvent) => {
       }),
     };
   }
+}
+
+export const handler = async (event: NetlifyEvent, deps: BookingRequestDependencies = {}) => {
+  return executeBookingRequest(event, deps);
 };
 

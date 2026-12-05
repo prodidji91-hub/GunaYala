@@ -12,8 +12,10 @@ interface QuotationListProps {
   onDelete: (id: string) => void;
   onPreview: (quotation: Quotation) => void;
   onManageDescriptions?: () => void;
+  onManageSeasonalPricing?: () => void;
   onManageCrm?: () => void;
   onManagePayments?: () => void;
+  onManageBookingRules?: () => void;
   onOpenDepositPayment?: (quotation: Quotation) => void;
 }
 
@@ -26,8 +28,10 @@ export const QuotationList: React.FC<QuotationListProps> = ({
   onDelete,
   onPreview,
   onManageDescriptions,
+  onManageSeasonalPricing,
   onManageCrm,
   onManagePayments,
+  onManageBookingRules,
   onOpenDepositPayment,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -94,7 +98,7 @@ export const QuotationList: React.FC<QuotationListProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {onManageCrm && (
             <button
               onClick={onManageCrm}
@@ -103,6 +107,28 @@ export const QuotationList: React.FC<QuotationListProps> = ({
             >
               <Users className="w-4 h-4 text-[#c9a96e]" />
               <span>Customer Management</span>
+            </button>
+          )}
+
+          {onManageSeasonalPricing && (
+            <button
+              onClick={onManageSeasonalPricing}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white hover:bg-[#faf8f5] text-[#0e3b2f] font-medium text-xs rounded border border-[#cfc7b2] shadow-2xs transition-colors shrink-0"
+              title="Seasonal Pricing / Precios por Temporada"
+            >
+              <Calendar className="w-4 h-4 text-[#c9a96e]" />
+              <span>Seasonal Pricing</span>
+            </button>
+          )}
+
+          {onManageBookingRules && (
+            <button
+              onClick={onManageBookingRules}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white hover:bg-[#faf8f5] text-[#0e3b2f] font-medium text-xs rounded border border-[#cfc7b2] shadow-2xs transition-colors shrink-0"
+              title="Booking Settings / Configuración de Reservas"
+            >
+              <Users className="w-4 h-4 text-[#c9a96e]" />
+              <span>Booking Settings</span>
             </button>
           )}
 

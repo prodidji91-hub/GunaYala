@@ -15,6 +15,17 @@ import {
   computeOvernightDraftFingerprint,
   getPanamaTodayDateISO,
 } from '../../utils/overnightBooking';
+import { BookingCalendar } from './BookingCalendar';
+import {
+  BookingRulesConfiguration,
+  DEFAULT_BOOKING_RULES_CONFIG,
+  evaluatePartySize,
+} from '../../utils/bookingRules';
+import { validateNewBookingAgainstRules } from '../../services/bookingRulesService';
+import {
+  AuthoritativeTravelConfigState,
+  useAuthoritativeTravelConfig,
+} from '../../hooks/useAuthoritativeTravelConfig';
 import {
   Moon,
   Home,
@@ -34,6 +45,7 @@ interface OvernightFlowProps {
   onBackToSelector: () => void;
   onOpenDetailsModal?: (exp: Experience) => void;
   initialExperienceId?: string;
+  travelConfigOverride?: Partial<AuthoritativeTravelConfigState>;
 }
 
 export const OvernightFlow: React.FC<OvernightFlowProps> = ({
@@ -41,6 +53,7 @@ export const OvernightFlow: React.FC<OvernightFlowProps> = ({
   onBackToSelector,
   onOpenDetailsModal,
   initialExperienceId,
+  travelConfigOverride,
 }) => {
   const isEs = currentLang === 'es';
 
@@ -76,12 +89,44 @@ export const OvernightFlow: React.FC<OvernightFlowProps> = ({
     selectedAccommodationId
   );
 
-  // Inquiry Form State
-  const [nights, setNights] = useState<'1' | '2' | '3+'>('1');
-  const [adults, setAdults] = useState<number>(2);
-  const [children, setChildren] = useState<number>(0);
-  const [targetDate, setTargetDate] = useState<string>('');
-  const [dateFlexibility, setDateFlexibility] = useState<'exact' | 'flexible'>('flexible');
+  const OVERNIGHT_SESSION_KEY = 'gy_overnight_draft_v1';
+  const readOvernightSessionDraft = (): {
+    nights?: '1' | '2' | '3+';
+    adults?: number;
+    children?: number;
+    targetDate?: string;
+    dateFlexibility?: 'exact' | 'flexible';
+  } => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const raw = window.sessionStorage.getItem(OVERNIGHT_SESSION_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  };
+  const sessionDraft = readOvernightSessionDraft();
+
+  // Inquiry Form State (non-sensitive trip options persisted during active session)
+  const [nights, setNights] = useState<'1' | '2' | '3+'>(() =>
+    sessionDraft.nights === '1' || sessionDraft.nights === '2' || sessionDraft.nights === '3+'
+      ? sessionDraft.nights
+      : '1'
+  );
+  const [adults, setAdults] = useState<number>(() =>
+    typeof sessionDraft.adults === 'number' && sessionDraft.adults >= 1 && sessionDraft.adults <= 50
+      ? sessionDraft.adults
+      : 2
+  );
+  const [children, setChildren] = useState<number>(() =>
+    typeof sessionDraft.children === 'number' && sessionDraft.children >= 0 && sessionDraft.children <= 50
+      ? sessionDraft.children
+      : 0
+  );
+  const [targetDate, setTargetDate] = useState<string>(() => sessionDraft.targetDate || '');
+  const [dateFlexibility, setDateFlexibility] = useState<'exact' | 'flexible'>(() =>
+    sessionDraft.dateFlexibility === 'exact' ? 'exact' : 'flexible'
+  );
   const [fullName, setFullName] = useState<string>('');
   const [email, setEmail] = useState<string>('');
   const [phone, setPhone] = useState<string>('');
@@ -91,6 +136,45 @@ export const OvernightFlow: React.FC<OvernightFlowProps> = ({
   const [termsAccepted, setTermsAccepted] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [assignedBookingRef, setAssignedBookingRef] = useState<string>('');
+
+  const travelConfig = useAuthoritativeTravelConfig({
+    loadPricing: false,
+    loadBookingRules: true,
+    stateOverride: travelConfigOverride,
+  });
+  const persistentBookingRulesEnabled = travelConfig.persistentBookingRulesEnabled;
+  const isLoadingBookingRules = travelConfig.isLoadingRules;
+  const isBookingRulesUnavailable =
+    persistentBookingRulesEnabled &&
+    (travelConfig.rulesUnavailable ||
+      travelConfig.rulesMismatch ||
+      !travelConfig.bookingRulesConfig);
+  const bookingRulesUnavailableError = isBookingRulesUnavailable
+    ? travelConfig.rulesError?.[currentLang] ||
+      (isEs
+        ? 'Las reglas de disponibilidad vigentes no pudieron verificarse en este momento.'
+        : 'Published booking rules are temporarily unavailable for verification.')
+    : null;
+  const activeBookingRulesConfig: BookingRulesConfiguration =
+    travelConfig.bookingRulesConfig || DEFAULT_BOOKING_RULES_CONFIG;
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.sessionStorage.setItem(
+        OVERNIGHT_SESSION_KEY,
+        JSON.stringify({
+          nights,
+          adults,
+          children,
+          targetDate,
+          dateFlexibility,
+        })
+      );
+    } catch {
+      // ignore storage failure
+    }
+  }, [nights, adults, children, targetDate, dateFlexibility]);
 
   // Synchronous mutex & per-fingerprint idempotency key store
   const submittingRef = useRef<boolean>(false);
@@ -142,6 +226,37 @@ export const OvernightFlow: React.FC<OvernightFlowProps> = ({
       return;
     }
 
+    if (persistentBookingRulesEnabled && (bookingRulesUnavailableError || isLoadingBookingRules)) {
+      setSubmitError(
+        bookingRulesUnavailableError ||
+          (isEs
+            ? 'Verificando disponibilidad vigente. Por favor espere un momento e intente de nuevo.'
+            : 'Verifying published booking rules. Please wait a moment and try again.')
+      );
+      scrollErrorIntoView();
+      return;
+    }
+
+    let rulesForValidation = activeBookingRulesConfig;
+    if (persistentBookingRulesEnabled) {
+      submittingRef.current = true;
+      setIsSubmitting(true);
+      const fresh = await travelConfig.refreshNow({ force: true });
+      if (!fresh.rulesOk || !fresh.bookingRulesConfig) {
+        submittingRef.current = false;
+        setIsSubmitting(false);
+        setSubmitError(
+          fresh.rulesError?.[currentLang] ||
+            (isEs
+              ? 'No se pudieron verificar las reglas de disponibilidad vigentes. Intente de nuevo.'
+              : 'Unable to verify current booking rules right now. Please try again.')
+        );
+        scrollErrorIntoView();
+        return;
+      }
+      rulesForValidation = fresh.bookingRulesConfig;
+    }
+
     const validation = validateOvernightInquiry({
       fullName,
       email,
@@ -151,15 +266,40 @@ export const OvernightFlow: React.FC<OvernightFlowProps> = ({
       children,
       termsAccepted,
       customerLanguage: currentLang,
+      packageId: selectedPackage.id,
+      bookingRulesConfig: rulesForValidation,
     });
 
     if (!validation.valid) {
+      submittingRef.current = false;
+      setIsSubmitting(false);
       setFormErrors(validation.fieldErrors);
       setSubmitError(
         validation.summaryError ||
           (isEs
             ? 'Por favor revise los campos obligatorios antes de enviar.'
             : 'Please complete all required fields before submitting.')
+      );
+      scrollErrorIntoView();
+      return;
+    }
+
+    const ruleCheck = validateNewBookingAgainstRules({
+      config: rulesForValidation,
+      bookingType: 'overnight',
+      packageId: selectedPackage.id,
+      targetDate: targetDate || null,
+      adults,
+      children,
+    });
+    if (!ruleCheck.valid) {
+      submittingRef.current = false;
+      setIsSubmitting(false);
+      setSubmitError(
+        ruleCheck.error?.[currentLang] ||
+          (isEs
+            ? 'Su fecha o número de viajeros no cumple con las reglas de disponibilidad vigentes.'
+            : 'Your selected arrival date or traveler count does not meet current booking rules.')
       );
       scrollErrorIntoView();
       return;
@@ -213,6 +353,9 @@ export const OvernightFlow: React.FC<OvernightFlowProps> = ({
           submittedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
       } else {
+        if (persistentBookingRulesEnabled) {
+          await travelConfig.refreshNow({ force: true });
+        }
         setSubmitError(
           result.error ||
             result.message ||
@@ -456,8 +599,8 @@ export const OvernightFlow: React.FC<OvernightFlowProps> = ({
                     onClick={() => setNights(n.id as '1' | '2' | '3+')}
                     className={`p-2.5 sm:p-3 min-h-[52px] rounded-2xl border text-center transition-all cursor-pointer ${
                       nights === n.id
-                        ? 'bg-[#06121e] text-white border-[#06121e] shadow-sm'
-                        : 'bg-[#faf8f5] border-[#e2d8c5] text-[#334155] hover:border-[#1e3a5f]'
+                        ? 'bg-[#173D36] text-white border-[#173D36] shadow-sm ring-1 ring-[#C5A46B]/50'
+                        : 'bg-[#faf8f5] border-[#e2d8c5] text-[#334155] hover:border-[#173D36]'
                     }`}
                   >
                     <span className="block text-xs sm:text-sm font-semibold">{n.label}</span>
@@ -465,45 +608,42 @@ export const OvernightFlow: React.FC<OvernightFlowProps> = ({
                   </button>
                 ))}
               </div>
+              {(() => {
+                const livePartyEval = evaluatePartySize(
+                  adults,
+                  children,
+                  'overnight',
+                  activeBookingRulesConfig,
+                  targetDate || undefined,
+                  selectedPackageId
+                );
+                const msg =
+                  formErrors.travelers ||
+                  (!livePartyEval.valid ? livePartyEval.message?.[currentLang] : null);
+                if (!msg) return null;
+                return (
+                  <p className="text-xs text-red-600 mt-2 flex items-center gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{msg}</span>
+                  </p>
+                );
+              })()}
             </div>
 
             {/* Dates & Flexibility */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="min-w-0">
-                <label className="block text-xs font-mono uppercase tracking-wider text-[#475569] mb-1.5">
-                  {isEs ? 'Fecha Deseada' : 'Target Travel Date'}
-                </label>
-                <input
-                  type="date"
-                  min={minTodayDate}
-                  value={targetDate}
-                  onChange={(e) => {
-                    setTargetDate(e.target.value);
-                    clearFieldError('targetDate');
-                  }}
-                  className={`w-full min-w-0 appearance-none px-4 py-3 text-base sm:text-sm rounded-xl border ${
-                    formErrors.targetDate
-                      ? 'border-red-400 bg-red-50/30'
-                      : 'border-[#cbd5e1] bg-[#faf8f5]'
-                  } focus:outline-none focus:border-[#1e3a5f]`}
-                />
-                {formErrors.targetDate && (
-                  <p className="text-xs text-red-600 mt-1">{formErrors.targetDate}</p>
-                )}
-              </div>
-
+            <div className="space-y-4">
               <div className="min-w-0">
                 <label className="block text-xs font-mono uppercase tracking-wider text-[#475569] mb-1.5">
                   {isEs ? 'Flexibilidad de Fechas' : 'Date Flexibility'}
                 </label>
-                <div className="flex gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => setDateFlexibility('flexible')}
-                    className={`flex-1 min-h-[44px] py-2.5 px-2 text-xs rounded-xl border transition-all cursor-pointer ${
+                    className={`min-h-[44px] py-2.5 px-3 text-xs rounded-xl border transition-all cursor-pointer font-medium ${
                       dateFlexibility === 'flexible'
-                        ? 'bg-[#1e3a5f] text-white border-[#1e3a5f]'
-                        : 'bg-[#faf8f5] border-[#cbd5e1] text-[#475569]'
+                        ? 'bg-[#173D36] text-white border-[#173D36] shadow-xs ring-1 ring-[#C5A46B]/50'
+                        : 'bg-[#faf8f5] border-[#e2d8c5] text-[#475569] hover:border-[#173D36]'
                     }`}
                   >
                     {isEs ? 'Flexible (±2 días)' : 'Flexible (±2 days)'}
@@ -511,15 +651,51 @@ export const OvernightFlow: React.FC<OvernightFlowProps> = ({
                   <button
                     type="button"
                     onClick={() => setDateFlexibility('exact')}
-                    className={`flex-1 min-h-[44px] py-2.5 px-2 text-xs rounded-xl border transition-all cursor-pointer ${
+                    className={`min-h-[44px] py-2.5 px-3 text-xs rounded-xl border transition-all cursor-pointer font-medium ${
                       dateFlexibility === 'exact'
-                        ? 'bg-[#1e3a5f] text-white border-[#1e3a5f]'
-                        : 'bg-[#faf8f5] border-[#cbd5e1] text-[#475569]'
+                        ? 'bg-[#173D36] text-white border-[#173D36] shadow-xs ring-1 ring-[#C5A46B]/50'
+                        : 'bg-[#faf8f5] border-[#e2d8c5] text-[#475569] hover:border-[#173D36]'
                     }`}
                   >
                     {isEs ? 'Fecha Exacta' : 'Exact Date'}
                   </button>
                 </div>
+              </div>
+
+              <div className="min-w-0 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-xs font-mono uppercase tracking-wider text-[#475569]">
+                    {isEs ? 'Fecha Deseada (Opcional)' : 'Preferred Arrival Date (Optional)'}
+                  </label>
+                  {targetDate && (
+                    <span className="text-xs font-mono text-[#173D36] font-semibold">
+                      {targetDate}
+                    </span>
+                  )}
+                </div>
+                <BookingCalendar
+                  currentLang={currentLang}
+                  selectedDate={targetDate}
+                  onDateChange={(dateISO) => {
+                    setTargetDate(dateISO);
+                    clearFieldError('targetDate');
+                  }}
+                  scope="overnight"
+                  packageId={selectedPackageId}
+                  config={
+                    persistentBookingRulesEnabled && (isLoadingBookingRules || isBookingRulesUnavailable)
+                      ? null
+                      : activeBookingRulesConfig
+                  }
+                  isLoadingRules={isLoadingBookingRules}
+                  rulesUnavailable={isBookingRulesUnavailable}
+                  unavailableMessage={bookingRulesUnavailableError}
+                  minDateISO={minTodayDate}
+                  min={minTodayDate}
+                  showQuickSuggestions={false}
+                  allowClear={true}
+                  dateError={formErrors.targetDate || null}
+                />
               </div>
             </div>
 
@@ -634,7 +810,7 @@ export const OvernightFlow: React.FC<OvernightFlowProps> = ({
               </h5>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
+                <div className="min-w-0">
                   <input
                     type="text"
                     placeholder={isEs ? 'Su Nombre Completo *' : 'Your Full Name *'}
@@ -643,18 +819,18 @@ export const OvernightFlow: React.FC<OvernightFlowProps> = ({
                       setFullName(e.target.value);
                       clearFieldError('fullName');
                     }}
-                    className={`w-full px-4 py-3 text-base sm:text-sm rounded-xl border ${
+                    className={`w-full min-w-0 appearance-none px-4 py-3 text-base sm:text-sm rounded-xl border ${
                       formErrors.fullName
                         ? 'border-red-400 bg-red-50/30'
                         : 'border-[#cbd5e1] bg-[#faf8f5]'
-                    } focus:outline-none focus:border-[#1e3a5f]`}
+                    } focus:outline-none focus:border-[#173D36]`}
                   />
                   {formErrors.fullName && (
                     <p className="text-xs text-red-600 mt-1">{formErrors.fullName}</p>
                   )}
                 </div>
 
-                <div>
+                <div className="min-w-0">
                   <input
                     type="email"
                     placeholder={isEs ? 'Correo Electrónico *' : 'Email Address *'}
@@ -663,11 +839,11 @@ export const OvernightFlow: React.FC<OvernightFlowProps> = ({
                       setEmail(e.target.value);
                       clearFieldError('email');
                     }}
-                    className={`w-full px-4 py-3 text-base sm:text-sm rounded-xl border ${
+                    className={`w-full min-w-0 appearance-none px-4 py-3 text-base sm:text-sm rounded-xl border ${
                       formErrors.email
                         ? 'border-red-400 bg-red-50/30'
                         : 'border-[#cbd5e1] bg-[#faf8f5]'
-                    } focus:outline-none focus:border-[#1e3a5f]`}
+                    } focus:outline-none focus:border-[#173D36]`}
                   />
                   {formErrors.email && (
                     <p className="text-xs text-red-600 mt-1">{formErrors.email}</p>
@@ -675,7 +851,7 @@ export const OvernightFlow: React.FC<OvernightFlowProps> = ({
                 </div>
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <input
                   type="tel"
                   placeholder={isEs ? 'WhatsApp / Teléfono Móvil *' : 'WhatsApp / Mobile Phone *'}
@@ -684,18 +860,18 @@ export const OvernightFlow: React.FC<OvernightFlowProps> = ({
                     setPhone(e.target.value);
                     clearFieldError('phone');
                   }}
-                  className={`w-full px-4 py-3 text-base sm:text-sm rounded-xl border ${
+                  className={`w-full min-w-0 appearance-none px-4 py-3 text-base sm:text-sm rounded-xl border ${
                     formErrors.phone
                       ? 'border-red-400 bg-red-50/30'
                       : 'border-[#cbd5e1] bg-[#faf8f5]'
-                  } focus:outline-none focus:border-[#1e3a5f]`}
+                  } focus:outline-none focus:border-[#173D36]`}
                 />
                 {formErrors.phone && (
                   <p className="text-xs text-red-600 mt-1">{formErrors.phone}</p>
                 )}
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <textarea
                   rows={2}
                   placeholder={
@@ -705,7 +881,7 @@ export const OvernightFlow: React.FC<OvernightFlowProps> = ({
                   }
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full px-4 py-3 text-base sm:text-sm rounded-xl border border-[#cbd5e1] bg-[#faf8f5] focus:outline-none focus:border-[#1e3a5f]"
+                  className="w-full min-w-0 appearance-none px-4 py-3 text-base sm:text-sm rounded-xl border border-[#cbd5e1] bg-[#faf8f5] focus:outline-none focus:border-[#173D36]"
                 />
               </div>
             </div>

@@ -22,7 +22,11 @@ export const TermsModal: React.FC<TermsModalProps> = ({
   const isEs = currentLang === 'es';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-fadeIn">
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-[90] overscroll-contain flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-fadeIn"
+    >
       <div className="bg-[#FAF8F2] border border-[#E2D2BB] rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
         
         {/* Header */}

@@ -376,6 +376,22 @@ export const handler = async (
       };
     }
 
+    if (reconciliation.category === 'declined') {
+      const sanitizedReason = reconciliation.reason ? ` (${reconciliation.reason})` : '';
+      return {
+        statusCode: 200,
+        headers,
+        body: JSON.stringify({
+          success: false,
+          state: 'contact_support',
+          paymentStatus: 'declined',
+          bookingReference,
+          operationCode: reconciliation.operationCode,
+          message: `This payment attempt was declined by your card issuer or payment gateway${sanitizedReason}. Your booking was not charged or permanently cancelled—you may try again with another payment method or contact support.`,
+        }),
+      };
+    }
+
     if (reconciliation.category === 'needs_manual_review' || reconciliation.category === 'ambiguous_records') {
       return {
         statusCode: 200,
@@ -389,7 +405,7 @@ export const handler = async (
       };
     }
 
-    // Still pending in gateway or processing
+    // Still pending in gateway or processing (unknown / absent / unverified gateway responses remain verifying -> pending)
     return {
       statusCode: 200,
       headers,

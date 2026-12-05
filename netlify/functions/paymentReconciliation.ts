@@ -39,6 +39,7 @@ export interface ReconciliationResult {
   amountPaid?: number;
   paymentType?: 'deposit' | 'full' | 'balance' | string;
   bookingStatus?: string;
+  reason?: string;
   message: string;
   databaseUpdated?: boolean;
   error?: string;
@@ -56,8 +57,25 @@ export interface RelationshipValidationResult {
     recognizedQueryParameters: string[];
     matchingParameterNames: string[];
     hasConflicts: boolean;
+    hasAnyMatchingIdentifier?: boolean;
     rejectionReason: string;
   };
+}
+
+function sanitizeDeclineReason(matched: any): string {
+  const raw = String(
+    matched?.razon ?? matched?.reason ?? matched?.message ?? matched?.description ?? matched?.estado ?? ''
+  ).trim();
+  if (!raw) return 'Card issuer or gateway declined the transaction';
+  const cleaned = raw
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/https?:\/\/\S+/gi, '[URL]')
+    .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, '[EMAIL]')
+    .replace(/\b\d{6,}\b/g, '[REDACTED]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 140);
+  return cleaned || 'Card issuer or gateway declined the transaction';
 }
 
 /**
@@ -363,6 +381,15 @@ export function validatePaymentRelationship(matched: any, existingTx: any): Rela
 
   // REJECT IMMEDIATELY IF ANY CONFLICT WAS DETECTED ANYWHERE
   if (hasConflict) {
+    const hasAnyMatchingDirect = Object.keys(matchedDirectValues).some(k => matchedDirectValues[k].matches);
+    const hasAnyMatchingLink = Object.keys(matchedLinkValues).some(k => matchedLinkValues[k].matches);
+    const hasAnyMatchingIdentifier = Boolean(
+      hasAnyMatchingDirect ||
+      hasAnyMatchingLink ||
+      urlMatchFound ||
+      urlMatchingParams.length > 0
+    );
+
     return {
       verified: false,
       evidence: conflictField as any,
@@ -373,6 +400,7 @@ export function validatePaymentRelationship(matched: any, existingTx: any): Rela
         recognizedQueryParameters: urlRecognizedParams,
         matchingParameterNames: urlMatchingParams,
         hasConflicts: true,
+        hasAnyMatchingIdentifier,
         rejectionReason: urlRejectionReason || 'parameter_conflict',
       },
     };
@@ -391,6 +419,7 @@ export function validatePaymentRelationship(matched: any, existingTx: any): Rela
         recognizedQueryParameters: urlRecognizedParams,
         matchingParameterNames: [matchingDirectKey],
         hasConflicts: false,
+        hasAnyMatchingIdentifier: true,
         rejectionReason: 'none',
       },
     };
@@ -408,6 +437,7 @@ export function validatePaymentRelationship(matched: any, existingTx: any): Rela
         recognizedQueryParameters: urlRecognizedParams,
         matchingParameterNames: [matchingLinkKey],
         hasConflicts: false,
+        hasAnyMatchingIdentifier: true,
         rejectionReason: 'none',
       },
     };
@@ -424,6 +454,7 @@ export function validatePaymentRelationship(matched: any, existingTx: any): Rela
         recognizedQueryParameters: urlRecognizedParams,
         matchingParameterNames: urlMatchingParams,
         hasConflicts: false,
+        hasAnyMatchingIdentifier: true,
         rejectionReason: 'none',
       },
     };
@@ -438,6 +469,7 @@ export function validatePaymentRelationship(matched: any, existingTx: any): Rela
       recognizedQueryParameters: urlRecognizedParams,
       matchingParameterNames: [],
       hasConflicts: false,
+      hasAnyMatchingIdentifier: false,
       rejectionReason: 'relationship_evidence_unavailable',
     },
   };
@@ -1320,22 +1352,34 @@ export async function reconcilePaymentTransaction(params: ReconciliationParams):
       const data = await response.json();
       const records = Array.isArray(data?.data) ? data.data : (data?.data ? [data.data] : (Array.isArray(data) ? data : []));
 
-      const candidates: any[] = [];
+      const approvedCandidates: any[] = [];
+      const declinedCandidates: any[] = [];
+      const otherRelatedCandidates: any[] = [];
       let conflictDetected = false;
 
       for (const rec of records) {
         const relCheck = validatePaymentRelationship(rec, existingTx);
-        if (relCheck.diagnosticDetails?.hasConflicts) {
-          conflictDetected = true;
-        }
-        if (relCheck.verified) {
-          const rawStatus = rec.status !== undefined ? Number(rec.status) : String(rec.estado || '').trim().toLowerCase();
-          const isApproved = rawStatus === 1 || rawStatus === '1' || rawStatus === 'aprobada' || rawStatus === 'approved';
-          const txType = String(rec.txType || rec.type || rec.operationType || rec.tipo || '').trim().toUpperCase();
-          const isAuthCapture = txType === 'AUTH_CAPTURE' || txType === 'SALE' || txType === 'CAPTURE';
-          if (isApproved && isAuthCapture) {
-            candidates.push(rec);
+        if (!relCheck.verified) {
+          // Only flag conflict if this record actually shares an identifier with existingTx
+          // (clearly unrelated records belonging to other bookings in the recent merchant feed are ignored).
+          if (relCheck.diagnosticDetails?.hasConflicts && relCheck.diagnosticDetails?.hasAnyMatchingIdentifier) {
+            conflictDetected = true;
           }
+          continue;
+        }
+
+        const recRawStatus = rec.status !== undefined ? Number(rec.status) : String(rec.estado || '').trim().toLowerCase();
+        const isApproved = recRawStatus === 1 || recRawStatus === '1' || recRawStatus === 'aprobada' || recRawStatus === 'approved';
+        const isDeclined = recRawStatus === 0 || recRawStatus === '0' || recRawStatus === 'rechazada' || recRawStatus === 'declined';
+        const recTxType = String(rec.txType || rec.type || rec.operationType || rec.tipo || '').trim().toUpperCase();
+        const isAuthCapture = recTxType === 'AUTH_CAPTURE' || recTxType === 'SALE' || recTxType === 'CAPTURE';
+
+        if (isApproved && isAuthCapture) {
+          approvedCandidates.push(rec);
+        } else if (isDeclined) {
+          declinedCandidates.push(rec);
+        } else {
+          otherRelatedCandidates.push(rec);
         }
       }
 
@@ -1349,27 +1393,41 @@ export async function reconcilePaymentTransaction(params: ReconciliationParams):
         };
       }
 
-      if (candidates.length === 0) {
-        return {
-          success: false,
-          category: 'absent_records',
-          bookingReference: existingTx.booking_reference,
-          message: `No approved gateway transaction found for booking ${existingTx.booking_reference}. Payment is still pending.`,
-          error: 'Record not found in gateway.',
-        };
-      }
-
-      if (candidates.length > 1) {
+      if (approvedCandidates.length > 1) {
         return {
           success: false,
           category: 'needs_manual_review',
           bookingReference: existingTx.booking_reference,
-          message: `Ambiguous recovery: Multiple (${candidates.length}) gateway records matched booking ${existingTx.booking_reference}. Cannot automatically select operation. Manual review required.`,
+          message: `Ambiguous recovery: Multiple (${approvedCandidates.length}) approved gateway records matched booking ${existingTx.booking_reference}. Cannot automatically select operation. Manual review required.`,
           error: 'Ambiguous recovery.',
         };
       }
 
-      matched = candidates[0];
+      if (approvedCandidates.length === 1) {
+        // Eligible approved payment takes precedence over any earlier declined attempts for the same booking
+        matched = approvedCandidates[0];
+      } else if (otherRelatedCandidates.length > 1) {
+        return {
+          success: false,
+          category: 'needs_manual_review',
+          bookingReference: existingTx.booking_reference,
+          message: `Multiple (${otherRelatedCandidates.length}) non-standard gateway records matched booking ${existingTx.booking_reference}. Manual review required.`,
+          error: 'Ambiguous non-standard gateway records.',
+        };
+      } else if (otherRelatedCandidates.length === 1) {
+        matched = otherRelatedCandidates[0];
+      } else if (declinedCandidates.length > 0) {
+        matched = declinedCandidates[0];
+      } else {
+        return {
+          success: false,
+          category: 'absent_records',
+          bookingReference: existingTx.booking_reference,
+          message: `No approved or declined gateway transaction found for booking ${existingTx.booking_reference}. Payment is still pending.`,
+          error: 'Record not found in gateway.',
+        };
+      }
+
       opToQuery = String(matched.codOper || matched.oper || matched.id || '').trim();
       if (!opToQuery) {
         return {
@@ -1391,37 +1449,7 @@ export async function reconcilePaymentTransaction(params: ReconciliationParams):
     }
   }
 
-    // 4. Validate Authoritative Evidence
-    const rawStatus = matched.status !== undefined ? Number(matched.status) : String(matched.estado || '').trim().toLowerCase();
-    const isStatusApproved = rawStatus === 1 || rawStatus === '1' || rawStatus === 'aprobada' || rawStatus === 'approved';
-    const isStatusDeclined = rawStatus === 0 || rawStatus === '0' || rawStatus === 'rechazada' || rawStatus === 'declined';
-
-    const txType = String(matched.txType || matched.type || matched.operationType || matched.tipo || '').trim().toUpperCase();
-    const isAuthCapture = txType === 'AUTH_CAPTURE' || txType === 'SALE' || txType === 'CAPTURE';
-
-    if (isStatusDeclined) {
-      return {
-        success: false,
-        category: 'declined',
-        bookingReference: existingTx.booking_reference,
-        operationCode: opToQuery,
-        message: 'Transaction was declined by gateway (status 0).',
-        error: 'Gateway status declined.',
-      };
-    }
-
-    if (!isStatusApproved || !isAuthCapture) {
-      return {
-        success: false,
-        category: 'validation_rejection',
-        bookingReference: existingTx.booking_reference,
-        operationCode: opToQuery,
-        message: `Transaction not fully captured/approved: status=${rawStatus}, txType=${txType}.`,
-        error: 'Invalid status or transaction type.',
-      };
-    }
-
-    // Authoritative relationship validation using shared helper
+    // 4. Validate Authoritative Evidence (relationship MUST be verified BEFORE classifying approved or declined)
     const relCheck = validatePaymentRelationship(matched, existingTx);
     if (!relCheck.verified) {
       return {
@@ -1434,42 +1462,21 @@ export async function reconcilePaymentTransaction(params: ReconciliationParams):
       };
     }
 
-    // Amount validation in integer cents
-    const rawAmount = matched.authAmount ?? matched.amount ?? matched.total ?? matched.TotalPagado;
-    if (rawAmount === undefined || rawAmount === null || rawAmount === '') {
+    const rawStatus = matched.status !== undefined ? Number(matched.status) : String(matched.estado || '').trim().toLowerCase();
+    const isStatusApproved = rawStatus === 1 || rawStatus === '1' || rawStatus === 'aprobada' || rawStatus === 'approved';
+    const isStatusDeclined = rawStatus === 0 || rawStatus === '0' || rawStatus === 'rechazada' || rawStatus === 'declined';
+
+    const txType = String(matched.txType || matched.type || matched.operationType || matched.tipo || '').trim().toUpperCase();
+    const isAuthCapture = txType === 'AUTH_CAPTURE' || txType === 'SALE' || txType === 'CAPTURE';
+
+    if (!isStatusDeclined && (!isStatusApproved || !isAuthCapture)) {
       return {
         success: false,
         category: 'validation_rejection',
         bookingReference: existingTx.booking_reference,
         operationCode: opToQuery,
-        message: 'Gateway record missing amount field.',
-        error: 'Missing amount.',
-      };
-    }
-
-    const amountPaid = Number(rawAmount);
-    if (!Number.isFinite(amountPaid) || amountPaid <= 0) {
-      return {
-        success: false,
-        category: 'validation_rejection',
-        bookingReference: existingTx.booking_reference,
-        operationCode: opToQuery,
-        message: `Invalid amount paid value: ${rawAmount}.`,
-        error: 'Invalid amount.',
-      };
-    }
-
-    const amountCents = Math.round(amountPaid * 100);
-    const expectedCents = existingTx.amount_in_cents || Math.round((existingTx.expected_amount || 0) * 100);
-
-    if (amountCents !== expectedCents) {
-      return {
-        success: false,
-        category: 'validation_rejection',
-        bookingReference: existingTx.booking_reference,
-        operationCode: opToQuery,
-        message: `Exact amount mismatch: Paid ${amountCents} cents does not match expected ${expectedCents} cents.`,
-        error: 'Amount mismatch.',
+        message: `Transaction not fully captured/approved: status=${rawStatus}, txType=${txType}.`,
+        error: 'Invalid status or transaction type.',
       };
     }
 
@@ -1480,12 +1487,78 @@ export async function reconcilePaymentTransaction(params: ReconciliationParams):
     if (!isUsd) {
       return {
         success: false,
-        category: 'validation_rejection',
+        category: isStatusDeclined ? 'needs_manual_review' : 'validation_rejection',
         bookingReference: existingTx.booking_reference,
         operationCode: opToQuery,
         message: `Invalid or missing currency "${rawCurrency}". USD (840) required.`,
         error: 'Invalid currency.',
       };
+    }
+
+    // Amount validation in integer cents
+    const rawAmount = matched.authAmount ?? matched.amount ?? matched.total ?? matched.TotalPagado;
+    const expectedCents = existingTx.amount_in_cents || Math.round((existingTx.expected_amount || 0) * 100);
+    let amountPaid = 0;
+
+    if (isStatusDeclined) {
+      if (rawAmount !== undefined && rawAmount !== null && rawAmount !== '') {
+        const declinedAmount = Number(rawAmount);
+        if (!Number.isFinite(declinedAmount) || declinedAmount < 0) {
+          return {
+            success: false,
+            category: 'needs_manual_review',
+            bookingReference: existingTx.booking_reference,
+            operationCode: opToQuery,
+            message: `Invalid amount value on declined gateway record: ${rawAmount}.`,
+            error: 'Invalid amount on declined record.',
+          };
+        }
+        if (declinedAmount > 0 && Math.round(declinedAmount * 100) !== expectedCents) {
+          return {
+            success: false,
+            category: 'needs_manual_review',
+            bookingReference: existingTx.booking_reference,
+            operationCode: opToQuery,
+            message: `Amount mismatch on declined gateway record (${Math.round(declinedAmount * 100)} cents vs expected ${expectedCents} cents). Manual review required.`,
+            error: 'Amount mismatch on declined record.',
+          };
+        }
+      }
+    } else {
+      if (rawAmount === undefined || rawAmount === null || rawAmount === '') {
+        return {
+          success: false,
+          category: 'validation_rejection',
+          bookingReference: existingTx.booking_reference,
+          operationCode: opToQuery,
+          message: 'Gateway record missing amount field.',
+          error: 'Missing amount.',
+        };
+      }
+
+      amountPaid = Number(rawAmount);
+      if (!Number.isFinite(amountPaid) || amountPaid <= 0) {
+        return {
+          success: false,
+          category: 'validation_rejection',
+          bookingReference: existingTx.booking_reference,
+          operationCode: opToQuery,
+          message: `Invalid amount paid value: ${rawAmount}.`,
+          error: 'Invalid amount.',
+        };
+      }
+
+      const amountCents = Math.round(amountPaid * 100);
+      if (amountCents !== expectedCents) {
+        return {
+          success: false,
+          category: 'validation_rejection',
+          bookingReference: existingTx.booking_reference,
+          operationCode: opToQuery,
+          message: `Exact amount mismatch: Paid ${amountCents} cents does not match expected ${expectedCents} cents.`,
+          error: 'Amount mismatch.',
+        };
+      }
     }
 
     // Merchant account identity validation
@@ -1548,6 +1621,20 @@ export async function reconcilePaymentTransaction(params: ReconciliationParams):
           merchantIdentityDiagnostic: merchantDiag,
         };
       }
+    }
+
+    if (isStatusDeclined) {
+      const sanitizedReason = sanitizeDeclineReason(matched);
+      return {
+        success: false,
+        category: 'declined',
+        bookingReference: existingTx.booking_reference,
+        operationCode: opToQuery,
+        reason: sanitizedReason,
+        databaseUpdated: false,
+        message: `Transaction ${opToQuery} was declined by the gateway (${sanitizedReason}). Booking remains pending_payment so another payment attempt may be made.`,
+        error: `Gateway status declined: ${sanitizedReason}`,
+      };
     }
 
     const isLateReconciliation = ['cancelled', 'expired', 'cancelled_pending_expiry', 'needs_manual_review'].includes(existingTx.status);

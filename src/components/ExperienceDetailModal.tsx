@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Experience, Language, ExperienceCategory } from '../types';
 import { TRANSLATIONS } from '../data/translations';
 import { EXPERIENCES_DATA } from '../data/experiences';
@@ -25,9 +25,13 @@ import {
   Anchor,
   Compass as CompassIcon,
   MessageCircle,
-  Share2,
-  CheckCheck,
+  ExternalLink,
 } from 'lucide-react';
+import {
+  getPackageByLegacyExperienceParam,
+  getPackageUrl,
+} from '../data/packageRoutes';
+import { SharePackageButton } from './SharePackageButton';
 
 interface ExperienceDetailModalProps {
   experience: Experience | null;
@@ -36,6 +40,7 @@ interface ExperienceDetailModalProps {
   onClose: () => void;
   onInquire: (category: ExperienceCategory) => void;
   onSelectExperience?: (exp: Experience) => void;
+  onNavigateToPackage?: (url: string) => void;
 }
 
 // Local Photo Gallery Mapping for each experience (all local project assets)
@@ -231,48 +236,40 @@ const VERIFIED_DAY_TRIP_ITINERARY = [
     time: '05:00 AM',
     title: { en: 'Panama City Pickup', es: 'Recogida en Ciudad de Panamá' },
     desc: {
-      en: 'Shared or private 4x4 SUV pickup at your accommodation. Scenic drive across Serranía del Darién.',
-      es: 'Recogida en 4x4 en su alojamiento. Recorrido panorámico por la Serranía del Darién.',
+      en: 'Be ready at your hotel, Airbnb or residence at 5:00 AM. Exact pickup time will be confirmed the day before the tour.',
+      es: 'Estar listo en su hotel, Airbnb o residencia a las 5:00 AM. La hora exacta de recogida se confirmará el día anterior.',
     },
   },
   {
-    time: '07:30 AM',
-    title: { en: 'Comarca Border Checkpoint', es: 'Punto de Control de la Comarca' },
+    time: 'Morning',
+    title: { en: 'Cartí Port Arrival & Boarding', es: 'Llegada a Puerto Cartí y Abordaje' },
     desc: {
-      en: 'Original physical passport verification by SENAFRONT and Guna General Congress at Cartí entrance.',
-      es: 'Verificación de pasaporte físico original en la entrada a Cartí.',
+      en: 'Original physical passport verification at checkpoint, arrival at Cartí Port, and boat boarding for the island tour.',
+      es: 'Verificación de pasaporte físico original en el puesto de control, llegada a Puerto Cartí y abordaje de la lancha.',
     },
   },
   {
-    time: '08:30 AM',
-    title: { en: 'Guna Boat Navigation & Islands', es: 'Navegación en Bote Guna e Islas' },
+    time: 'Day Tour',
+    title: { en: 'Island Hopping, Lunch & Natural Pool', es: 'Islas de San Blas, Almuerzo y Piscina Natural' },
     desc: {
-      en: 'Board motorboat at Cartí port. Island hopping to pristine coral sand cays and natural swimming pool.',
-      es: 'Abordaje de bote en puerto Cartí. Visita a islas de coral y la piscina natural de estrellas de mar.',
+      en: 'Shared boat tour visiting two islands, swimming in the famous Natural Pool, typical island lunch with one drink, snorkel gear, and local Guna guide.',
+      es: 'Excursión en lancha visitando dos islas, baño en la Piscina Natural, almuerzo típico de la isla con bebida, equipo de snorkel y guía local guna.',
     },
   },
   {
-    time: '12:30 PM',
-    title: { en: 'Fresh Island Lunch', es: 'Almuerzo Tradicional de la Isla' },
+    time: '03:00–03:30 PM',
+    title: { en: 'Boat Return to Cartí Port', es: 'Regreso en Lancha a Puerto Cartí' },
     desc: {
-      en: 'Freshly prepared traditional lunch (catch of the day or chicken with coconut rice and plantains).',
-      es: 'Almuerzo preparado en la isla (pescado del día o pollo con arroz con coco y patacones).',
+      en: 'Boat return to Cartí Port connecting to your shared 4x4 vehicle for the return journey.',
+      es: 'Retorno en lancha a Puerto Cartí conectando con el vehículo 4x4 compartido para el viaje de regreso.',
     },
   },
   {
-    time: '03:30 PM',
-    title: { en: 'Afternoon Port Return', es: 'Regreso al Puerto en la Tarde' },
+    time: '07:00–08:00 PM',
+    title: { en: 'Expected Panama City Arrival', es: 'Llegada Estimada a Ciudad de Panamá' },
     desc: {
-      en: 'Boat transfer back to Cartí port and boarding 4x4 vehicle for return journey.',
-      es: 'Retorno en bote a puerto Cartí y abordaje del vehículo 4x4 para el viaje de regreso.',
-    },
-  },
-  {
-    time: '07:00 PM',
-    title: { en: 'Panama City Arrival', es: 'Llegada a Ciudad de Panamá' },
-    desc: {
-      en: 'Drop-off at your hotel or residence in Panama City.',
-      es: 'Llegada y entrega en su hotel o residencia en Ciudad de Panamá.',
+      en: 'Expected drop-off at your hotel or residence in Panama City.',
+      es: 'Llegada y entrega estimada en su hotel o residencia en Ciudad de Panamá.',
     },
   },
 ];
@@ -284,6 +281,7 @@ export const ExperienceDetailModal: React.FC<ExperienceDetailModalProps> = ({
   onClose,
   onInquire,
   onSelectExperience,
+  onNavigateToPackage,
 }) => {
   const t = TRANSLATIONS[currentLang];
   const isEs = currentLang === 'es';
@@ -295,24 +293,22 @@ export const ExperienceDetailModal: React.FC<ExperienceDetailModalProps> = ({
   // State for Mobile Touch Swipe in Lightbox
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
 
-  // State for Shareable Link Feedback
-  const [copiedLink, setCopiedLink] = useState(false);
+  const matchedPackage = experience
+    ? getPackageByLegacyExperienceParam(experience.id)
+    : undefined;
 
-  const handleCopyShareLink = () => {
-    if (typeof window !== 'undefined' && experience) {
-      const shareUrl = `${window.location.origin}${window.location.pathname}?experience=${experience.id}`;
-      if (navigator.clipboard) {
-        navigator.clipboard.writeText(shareUrl);
-      }
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2500);
-    }
-  };
+  const canonicalShareUrl =
+    typeof window !== 'undefined' && experience
+      ? matchedPackage
+        ? getPackageUrl(matchedPackage, currentLang, true)
+        : `${window.location.origin}${isEs ? '/?lang=es&' : '/?'}experience=${experience.id}`
+      : '';
 
   // State for FAQ Accordion
   const [openFaqId, setOpenFaqId] = useState<string | null>('transportation-how');
+  const modalPanelRef = useRef<HTMLDivElement | null>(null);
 
-  // Handle body scroll lock & Escape key
+  // Handle Escape key
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -329,11 +325,9 @@ export const ExperienceDetailModal: React.FC<ExperienceDetailModalProps> = ({
     };
 
     if (experience) {
-      document.body.style.overflow = 'hidden';
       window.addEventListener('keydown', handleKeyDown);
     }
     return () => {
-      document.body.style.overflow = 'unset';
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [experience, lightboxOpen, onClose]);
@@ -408,9 +402,10 @@ export const ExperienceDetailModal: React.FC<ExperienceDetailModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 overflow-y-auto bg-[#06121e]/85 backdrop-blur-md flex items-center justify-center p-0 sm:p-4 md:p-6 animate-in fade-in duration-200"
+      className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain bg-[#06121e]/85 backdrop-blur-md flex items-center justify-center p-0 sm:p-4 md:p-6 animate-in fade-in duration-200"
     >
       <div
+        ref={modalPanelRef}
         className="relative bg-[#faf7f2] text-[#1c242c] w-full max-w-5xl max-h-[100vh] sm:max-h-[94vh] sm:rounded-3xl overflow-y-auto shadow-2xl flex flex-col my-auto border border-[#e2d8c5]/80"
         onClick={(e) => e.stopPropagation()}
       >
@@ -462,15 +457,29 @@ export const ExperienceDetailModal: React.FC<ExperienceDetailModalProps> = ({
               </button>
             </div>
 
-            {/* Shareable Link Button */}
-            <button
-              onClick={handleCopyShareLink}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono tracking-wider bg-[#ede5d6]/80 border border-[#dcd2be] text-[#06121e] hover:bg-white transition-all shadow-xs"
-              title={isEs ? 'Copiar enlace directo de esta experiencia' : 'Copy direct link to this experience'}
-            >
-              {copiedLink ? <CheckCheck className="w-3.5 h-3.5 text-emerald-600" /> : <Share2 className="w-3.5 h-3.5 text-[#0e7490]" />}
-              <span className="hidden sm:inline">{copiedLink ? (isEs ? '¡Copiado!' : 'Copied!') : (isEs ? 'Compartir' : 'Share')}</span>
-            </button>
+            {matchedPackage && onNavigateToPackage && (
+              <button
+                type="button"
+                onClick={() => {
+                  const url = getPackageUrl(matchedPackage, currentLang);
+                  onClose();
+                  onNavigateToPackage(url);
+                }}
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono tracking-wider bg-[#ede5d6]/80 border border-[#dcd2be] text-[#06121e] hover:bg-white transition-all shadow-xs cursor-pointer"
+                title={isEs ? 'Abrir página dedicada del paquete' : 'Open dedicated package page'}
+              >
+                <ExternalLink className="w-3.5 h-3.5 text-[#0e7490]" />
+                <span>{isEs ? 'Ver Página' : 'Package Page'}</span>
+              </button>
+            )}
+
+            {/* Shareable Link Button (Canonical EN/ES Package URL) */}
+            <SharePackageButton
+              shareUrl={canonicalShareUrl}
+              packageTitle={experience.title[currentLang]}
+              currentLang={currentLang}
+              variant="pill"
+            />
 
             {/* Close Modal */}
             <button
@@ -849,7 +858,7 @@ export const ExperienceDetailModal: React.FC<ExperienceDetailModalProps> = ({
                       onClick={() => {
                         if (onSelectExperience) {
                           onSelectExperience(relExp);
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                          modalPanelRef.current?.scrollTo({ top: 0, behavior: 'auto' });
                         }
                       }}
                       className="w-full py-2 px-3 text-[11px] uppercase tracking-wider font-semibold text-[#06121e] bg-[#faf7f2] hover:bg-[#ede5d6] border border-[#e2d8c5] rounded-xl transition-colors text-center"
@@ -894,7 +903,7 @@ export const ExperienceDetailModal: React.FC<ExperienceDetailModalProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-60 bg-black/95 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6 animate-in fade-in duration-200 select-none"
+          className="fixed inset-0 z-[95] bg-black/95 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6 animate-in fade-in duration-200 select-none"
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
         >

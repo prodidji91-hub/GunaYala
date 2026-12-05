@@ -483,8 +483,8 @@ export const TermsAndConditionsPage: React.FC<TermsAndConditionsPageProps> = ({
                   <li>
                     <strong>{isEs ? 'Tasas de Entrada a la Comarca:' : 'Comarca Entrance Fees:'}</strong>{' '}
                     {isEs
-                      ? '$22 USD por visitante extranjero (mayores de 10 años), $7 USD por ciudadanos y residentes panameños. Menores de 10 años gratis (sujeto a reglas aplicables). Pagaderas localmente en efectivo USD, separadas del precio online del tour. Nota: Los totales de $22/$7 ya incluyen la tasa portuaria de $2 (aclarando referencias previas a un cobro portuario separado de $3).'
-                      : '$22 USD per foreign visitor (ages 10+), $7 USD per Panamanian citizen/resident, under 10 free (subject to applicable rules). Payable locally in USD cash, separate from online tour price. Note: The $22/$7 totals already include the $2 port usage fee (clarifying previous references to a separate $3 port fee).'}
+                      ? 'USD 22 por visitante extranjero de 10 años o más, USD 7 por ciudadanos panameños y residentes legales de 10 años o más; niños menores de 10 años gratis. Pagadero localmente en efectivo USD en el puesto de control de Guna Yala; para tours con transporte compartido, estas tarifas ya incluyen la tasa portuaria aplicable.'
+                      : 'USD 22 per foreign visitor aged 10+, USD 7 per Panamanian citizen or legal resident aged 10+; children under 10 years old enter free. Payable locally in USD cash at the Guna Yala checkpoint; for shared transportation tours, this entrance fee is inclusive of the applicable port fee.'}
                   </li>
                   <li>
                     <strong>{isEs ? 'Identificación Oficial Obligatoria:' : 'Mandatory Official Identification:'}</strong>{' '}

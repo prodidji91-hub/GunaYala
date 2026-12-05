@@ -17,6 +17,10 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { formatUsdFromCents } from '../../utils/quotationDepositCalculator';
+import {
+  ADMIN_DEPOSIT_PAYMENT_ENDPOINT,
+  postAdminDepositPaymentApi,
+} from '../../utils/adminDepositApi';
 
 export interface DepositTransactionSummary {
   id: string;
@@ -122,17 +126,12 @@ export const DepositPaymentLinksSection: React.FC<DepositPaymentLinksSectionProp
       throw new Error('You must sign in as an authorized quotation administrator.');
     }
 
-    const response = await fetch('/api/admin/deposit-payment', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${sessionData.session.access_token}`,
-      },
-      body: JSON.stringify(payload),
-    });
-
-    const data = await response.json();
-    return { ok: response.ok, status: response.status, data };
+    return postAdminDepositPaymentApi(
+      sessionData.session.access_token,
+      payload,
+      fetch,
+      ADMIN_DEPOSIT_PAYMENT_ENDPOINT
+    );
   };
 
   const loadDepositQuotations = useCallback(async () => {
@@ -188,13 +187,17 @@ export const DepositPaymentLinksSection: React.FC<DepositPaymentLinksSectionProp
     setSuccessMsg(null);
     try {
       const opCode = (operationInputs[item.quotationId] || '').trim();
-      const { data } = await callDepositApi({
+      const { ok, data } = await callDepositApi({
         action: 'refresh_deposit_status',
         quotationId: item.quotationId,
         transactionId: item.latestTransaction?.id,
         bookingReference: item.latestTransaction?.bookingReference,
         operationCode: opCode || undefined,
       });
+
+      if (!ok) {
+        throw new Error(data.error || 'Unable to verify payment status with PagueloFacil.');
+      }
 
       if (data.success && data.transaction?.status === 'approved') {
         setSuccessMsg(

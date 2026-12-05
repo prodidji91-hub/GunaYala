@@ -1,7 +1,100 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { SEO_CONTENT, getLandingSchemaJsonLd, SeoRoute } from '../src/utils/seo';
+import { SEO_CONTENT, SeoConfig, getLandingSchemaJsonLd } from '../src/utils/seo';
+import {
+  ALL_PACKAGE_ROUTES,
+  buildPackageSeoConfig,
+  buildPackageSchemaJsonLd,
+} from '../src/data/packageRoutes';
 import { Language } from '../src/types';
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function renderSeoPageHtml(
+  baseHtml: string,
+  config: SeoConfig,
+  schema: object,
+  initialBodyContent: string
+): string {
+  let pageHtml = baseHtml;
+
+  pageHtml = pageHtml.replace(/<html\s+lang="[^"]*"/, `<html lang="${escapeHtml(config.langAttr)}"`);
+  pageHtml = pageHtml.replace(/<title>[^<]*<\/title>/, `<title>${config.title}</title>`);
+  pageHtml = pageHtml.replace(
+    /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/,
+    `<meta name="description" content="${escapeHtml(config.description)}" />`
+  );
+  pageHtml = pageHtml.replace(
+    /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/,
+    `<link rel="canonical" href="${escapeHtml(config.canonical)}" />`
+  );
+  pageHtml = pageHtml.replace(
+    /<link\s+rel="alternate"\s+hreflang="en"\s+href="[^"]*"\s*\/?>/,
+    `<link rel="alternate" hreflang="en" href="${escapeHtml(config.hreflangEn)}" />`
+  );
+  pageHtml = pageHtml.replace(
+    /<link\s+rel="alternate"\s+hreflang="es"\s+href="[^"]*"\s*\/?>/,
+    `<link rel="alternate" hreflang="es" href="${escapeHtml(config.hreflangEs)}" />`
+  );
+  pageHtml = pageHtml.replace(
+    /<link\s+rel="alternate"\s+hreflang="x-default"\s+href="[^"]*"\s*\/?>/,
+    `<link rel="alternate" hreflang="x-default" href="${escapeHtml(config.hreflangXDefault)}" />`
+  );
+
+  pageHtml = pageHtml.replace(
+    /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/,
+    `<meta property="og:title" content="${escapeHtml(config.title)}" />`
+  );
+  pageHtml = pageHtml.replace(
+    /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/,
+    `<meta property="og:description" content="${escapeHtml(config.description)}" />`
+  );
+  pageHtml = pageHtml.replace(
+    /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/,
+    `<meta property="og:url" content="${escapeHtml(config.canonical)}" />`
+  );
+  pageHtml = pageHtml.replace(
+    /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/,
+    `<meta property="og:image" content="${escapeHtml(config.ogImage)}" />`
+  );
+  pageHtml = pageHtml.replace(
+    /<meta\s+property="og:locale"\s+content="[^"]*"\s*\/?>/,
+    `<meta property="og:locale" content="${escapeHtml(config.ogLocale)}" />`
+  );
+
+  pageHtml = pageHtml.replace(
+    /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/,
+    `<meta name="twitter:title" content="${escapeHtml(config.title)}" />`
+  );
+  pageHtml = pageHtml.replace(
+    /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/,
+    `<meta name="twitter:description" content="${escapeHtml(config.description)}" />`
+  );
+  pageHtml = pageHtml.replace(
+    /<meta\s+name="twitter:url"\s+content="[^"]*"\s*\/?>/,
+    `<meta name="twitter:url" content="${escapeHtml(config.canonical)}" />`
+  );
+  pageHtml = pageHtml.replace(
+    /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/,
+    `<meta name="twitter:image" content="${escapeHtml(config.ogImage)}" />`
+  );
+
+  const schemaTag = `<script type="application/ld+json">\n${JSON.stringify(schema, null, 2)}\n    </script>`;
+  pageHtml = pageHtml.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, schemaTag);
+
+  pageHtml = pageHtml.replace(
+    '<div id="root"></div>',
+    `<div id="root">${initialBodyContent}</div>`
+  );
+
+  return pageHtml;
+}
 
 interface PrerenderTarget {
   routePath: string; // e.g. 'san-blas-day-trips' or 'es/san-blas-day-trips'
@@ -301,63 +394,7 @@ export function prerenderLandingPages() {
     </main>
     `;
 
-    // Construct tailored HTML
-    let pageHtml = baseHtml;
-
-    // Set html lang attribute
-    pageHtml = pageHtml.replace(/<html\s+lang="[^"]*"/, `<html lang="${config.langAttr}"`);
-
-    // Replace Title
-    pageHtml = pageHtml.replace(/<title>[^<]*<\/title>/, `<title>${config.title}</title>`);
-
-    // Replace Meta Description
-    pageHtml = pageHtml.replace(
-      /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/,
-      `<meta name="description" content="${config.description}" />`
-    );
-
-    // Replace Canonical
-    pageHtml = pageHtml.replace(
-      /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/,
-      `<link rel="canonical" href="${config.canonical}" />`
-    );
-
-    // Replace Reciprocal Hreflang Tags
-    pageHtml = pageHtml.replace(
-      /<link\s+rel="alternate"\s+hreflang="en"\s+href="[^"]*"\s*\/?>/,
-      `<link rel="alternate" hreflang="en" href="${config.hreflangEn}" />`
-    );
-    pageHtml = pageHtml.replace(
-      /<link\s+rel="alternate"\s+hreflang="es"\s+href="[^"]*"\s*\/?>/,
-      `<link rel="alternate" hreflang="es" href="${config.hreflangEs}" />`
-    );
-    pageHtml = pageHtml.replace(
-      /<link\s+rel="alternate"\s+hreflang="x-default"\s+href="[^"]*"\s*\/?>/,
-      `<link rel="alternate" hreflang="x-default" href="${config.hreflangXDefault}" />`
-    );
-
-    // Replace OpenGraph
-    pageHtml = pageHtml.replace(/<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/, `<meta property="og:title" content="${config.title}" />`);
-    pageHtml = pageHtml.replace(/<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/, `<meta property="og:description" content="${config.description}" />`);
-    pageHtml = pageHtml.replace(/<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/, `<meta property="og:url" content="${config.canonical}" />`);
-    pageHtml = pageHtml.replace(/<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/, `<meta property="og:image" content="${config.ogImage}" />`);
-    pageHtml = pageHtml.replace(/<meta\s+property="og:locale"\s+content="[^"]*"\s*\/?>/, `<meta property="og:locale" content="${config.ogLocale}" />`);
-
-    // Replace Twitter Card
-    pageHtml = pageHtml.replace(/<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/, `<meta name="twitter:title" content="${config.title}" />`);
-    pageHtml = pageHtml.replace(/<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/, `<meta name="twitter:description" content="${config.description}" />`);
-    pageHtml = pageHtml.replace(/<meta\s+name="twitter:url"\s+content="[^"]*"\s*\/?>/, `<meta name="twitter:url" content="${config.canonical}" />`);
-    pageHtml = pageHtml.replace(/<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/, `<meta name="twitter:image" content="${config.ogImage}" />`);
-
-    // Inject tailored Schema.org JSON-LD
-    const schemaTag = `<script type="application/ld+json">\n${JSON.stringify(schema, null, 2)}\n    </script>`;
-    pageHtml = pageHtml.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, schemaTag);
-
-    // Inject initial prerendered semantic body inside #root
-    pageHtml = pageHtml.replace(
-      '<div id="root"></div>',
-      `<div id="root">${initialBodyContent}</div>`
-    );
+    const pageHtml = renderSeoPageHtml(baseHtml, config, schema, initialBodyContent);
 
     // Write to both dist/ (if present) and public/ (for dev server and build distribution)
     // Support both folder-based (route/index.html) and clean URL file-based (route.html)
@@ -377,7 +414,81 @@ export function prerenderLandingPages() {
     }
   }
 
-  console.log('Prerendering completed successfully for all 6 landing pages (both index.html and .html variants)!');
+  // Also prerender all 26 individual bilingual package detail pages (13 packages x EN + ES)
+  const langs: Language[] = ['en', 'es'];
+  for (const pkg of ALL_PACKAGE_ROUTES) {
+    for (const lang of langs) {
+      const isEs = lang === 'es';
+      const rawRoutePath = isEs ? pkg.esPath : pkg.enPath;
+      const routePath = rawRoutePath.replace(/^\/+/, '');
+      const parentUrl = isEs ? pkg.parentEsPath : pkg.parentEnPath;
+      const config = buildPackageSeoConfig(pkg, lang);
+      const schema = buildPackageSchemaJsonLd(pkg, lang);
+      const prerenderPriceText =
+        pkg.id === 'day-tour-panama-city'
+          ? isEs
+            ? 'Tarifas por Temporada (+ 7% ITBMS) · Tarifa Vigente Verificada al Reservar'
+            : 'Seasonal Rates Apply (+ 7% ITBMS) · Live Rates Verified at Booking'
+          : pkg.priceHeadline[lang];
+
+      const initialBodyContent = `
+    <header class="bg-[#071722] text-[#FAF8F2] pt-28 pb-12 px-4 sm:px-6 lg:px-8 border-b border-[#C5A46B]/40">
+      <div class="max-w-6xl mx-auto space-y-4">
+        <nav aria-label="Breadcrumb" class="text-xs font-mono text-[#C8AC75]">
+          <a href="${isEs ? '/?lang=es' : '/'}" class="hover:underline">${isEs ? 'Inicio' : 'Home'}</a> /
+          <a href="${escapeHtml(parentUrl)}" class="hover:underline">${escapeHtml(pkg.parentTitle[lang])}</a> /
+          <span>${escapeHtml(pkg.title[lang])}</span>
+        </nav>
+        <div class="inline-block px-3 py-1 rounded-full bg-[#C5A46B]/20 text-[11px] font-mono uppercase text-[#E2D2BB]">
+          Guna Yala Panama Travel · ${escapeHtml(prerenderPriceText)}
+        </div>
+        <h1 class="text-3xl sm:text-5xl font-serif text-white">${escapeHtml(pkg.title[lang])}</h1>
+        <p class="text-base sm:text-lg text-[#E2D2BB] font-serif italic max-w-3xl">${escapeHtml(pkg.subtitle[lang])}</p>
+      </div>
+    </header>
+    <main class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
+      <section class="bg-white border border-[#E2D2BB] p-6 rounded-2xl space-y-3">
+        <h2 class="text-2xl font-serif text-[#173D36]">${isEs ? 'Descripción del Paquete' : 'Package Overview'}</h2>
+        <p class="text-sm text-[#4A5568] font-light">${escapeHtml(pkg.description[lang])}</p>
+        <p class="text-sm font-mono text-[#173D36]">${escapeHtml(pkg.duration[lang])} · ${escapeHtml(prerenderPriceText)}</p>
+      </section>
+      <section class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="bg-white border border-emerald-600/30 p-6 rounded-2xl">
+          <h3 class="font-serif font-bold text-lg text-emerald-950">${isEs ? 'Lo Que Incluye El Paquete' : 'What Is Included'}</h3>
+          <ul class="mt-3 space-y-2 text-sm text-[#2D3748]">
+            ${pkg.included[lang].map((inc) => `<li>✓ ${escapeHtml(inc)}</li>`).join('')}
+          </ul>
+        </div>
+        <div class="bg-white border border-amber-600/30 p-6 rounded-2xl">
+          <h3 class="font-serif font-bold text-lg text-amber-950">${isEs ? 'No Incluido · Pagos en Efectivo' : 'Not Included · Cash Fees on Site'}</h3>
+          <ul class="mt-3 space-y-2 text-sm text-[#2D3748]">
+            ${pkg.excluded[lang].map((exc) => `<li>• ${escapeHtml(exc)}</li>`).join('')}
+          </ul>
+        </div>
+      </section>
+    </main>
+    `;
+
+      const pageHtml = renderSeoPageHtml(baseHtml, config, schema, initialBodyContent);
+      const targets = [
+        path.resolve(publicDir, routePath, 'index.html'),
+        path.resolve(publicDir, `${routePath}.html`),
+      ];
+      if (fs.existsSync(distDir)) {
+        targets.push(path.resolve(distDir, routePath, 'index.html'));
+        targets.push(path.resolve(distDir, `${routePath}.html`));
+      }
+
+      for (const outPath of targets) {
+        fs.mkdirSync(path.dirname(outPath), { recursive: true });
+        fs.writeFileSync(outPath, pageHtml, 'utf-8');
+      }
+    }
+  }
+
+  console.log(
+    `Prerendering completed successfully for ${PRERENDER_TARGETS.length} landing pages and ${ALL_PACKAGE_ROUTES.length * 2} package pages!`
+  );
 }
 
 // Execute when run as script

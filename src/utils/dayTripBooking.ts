@@ -1,10 +1,75 @@
 import { Language } from '../types';
+import { DAY_TOUR_PACKAGES_CLIENT } from '../data/dayTourPackages';
 import {
   getPanamaTodayDateISO,
   isValidOvernightCalendarDate,
 } from './overnightBooking';
+import {
+  calculateSeasonalDayTourPricing,
+} from './seasonalPricing';
+import { GlobalSeasonalPricingConfig } from '../data/seasonalPricing';
 
 export type DayTourPackageId = 'day-tour-panama-city' | 'day-tour-port';
+
+export interface DayTripPriceBreakdown {
+  packageId: DayTourPackageId;
+  travelers: number;
+  adults: number;
+  children: number;
+  pricePerPerson: number;
+  priceInCents: number;
+  taxRate: number;
+  taxPercent: number;
+  subtotal: number;
+  subtotalInCents: number;
+  taxAmount: number;
+  taxInCents: number;
+  onlineTotal: number;
+  onlineTotalInCents: number;
+  isHighSeason?: boolean;
+  seasonType?: 'normal' | 'high';
+  seasonName?: { en: string; es: string } | null;
+  travelDateISO?: string | null;
+  configVersion?: string;
+}
+
+export function calculateDayTripPriceBreakdown(
+  packageId: DayTourPackageId | string,
+  adults: number,
+  children: number = 0,
+  travelDateISO?: string | null,
+  pricingConfig?: GlobalSeasonalPricingConfig
+): DayTripPriceBreakdown {
+  const result = calculateSeasonalDayTourPricing({
+    packageId: String(packageId),
+    adults,
+    children,
+    travelDateISO,
+    config: pricingConfig,
+  });
+
+  return {
+    packageId: result.packageId as DayTourPackageId,
+    travelers: result.travelers,
+    adults: result.adults,
+    children: result.children,
+    pricePerPerson: result.ratePerPerson,
+    priceInCents: result.ratePerPersonCents,
+    taxRate: result.taxRate,
+    taxPercent: result.taxPercent,
+    subtotal: result.subtotal,
+    subtotalInCents: result.subtotalCents,
+    taxAmount: result.taxAmount,
+    taxInCents: result.taxCents,
+    onlineTotal: result.onlineTotal,
+    onlineTotalInCents: result.onlineTotalCents,
+    isHighSeason: result.isHighSeason,
+    seasonType: result.seasonType,
+    seasonName: result.seasonName,
+    travelDateISO: result.travelDateISO,
+    configVersion: result.configVersion,
+  };
+}
 
 export interface DayTripDatePill {
   iso: string;
@@ -185,6 +250,7 @@ export function buildDayTripCheckoutPayload(
   draft: DayTripDraftInput & {
     bookingReference: string;
     idempotencyKey: string;
+    pricingConfig?: GlobalSeasonalPricingConfig;
   }
 ) {
   const adults = Number.isFinite(Number(draft.adults))
@@ -193,6 +259,14 @@ export function buildDayTripCheckoutPayload(
   const children = Number.isFinite(Number(draft.children))
     ? Math.max(0, Math.floor(Number(draft.children)))
     : 0;
+
+  const pricing = calculateDayTripPriceBreakdown(
+    draft.selectedPackageId,
+    adults,
+    children,
+    draft.selectedDate.trim(),
+    draft.pricingConfig
+  );
 
   return {
     bookingReference: draft.bookingReference.trim(),
@@ -212,5 +286,7 @@ export function buildDayTripCheckoutPayload(
     termsAccepted: true,
     customerLanguage: draft.customerLanguage,
     idempotencyKey: draft.idempotencyKey.trim(),
+    submittedOnlineTotalCents: pricing.onlineTotalInCents,
+    pricingConfigVersion: pricing.configVersion,
   };
 }

@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { Database, AlertTriangle, ArrowLeft, Info, RefreshCw, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { Database, AlertTriangle, ArrowLeft, Info, RefreshCw, CheckCircle2, ShieldCheck, Sparkles } from 'lucide-react';
 import { isSupabaseConfigured } from '../../lib/supabase';
 
 interface AdminHeaderProps {
   onBackToWebsite: () => void;
   onResetData: () => void;
-  activeView: 'list' | 'editor' | 'preview' | 'descriptions' | 'crm' | 'payments';
+  activeView: 'list' | 'editor' | 'preview' | 'descriptions' | 'crm' | 'payments' | 'seasonal-pricing' | 'booking-rules';
   quotationRef?: string;
   onNavigateList?: () => void;
 }
@@ -106,6 +106,10 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                 ? 'Customer Management'
                 : activeView === 'payments'
                 ? 'Payment Readiness'
+                : activeView === 'seasonal-pricing'
+                ? 'Seasonal Pricing'
+                : activeView === 'booking-rules'
+                ? 'Booking Settings'
                 : 'Manage Package Descriptions'}
             </span>
           </div>
@@ -113,6 +117,18 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
 
         {/* Right Action Controls */}
         <div className="flex items-center gap-3">
+          <button
+            onClick={() => {
+              window.history.pushState({}, '', '/business-suite');
+              window.dispatchEvent(new Event('popstate'));
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded bg-[#009DAA] hover:bg-[#008693] text-white transition-colors shadow-xs cursor-pointer"
+            title="Preview Business Suite (Approved Design Option 3)"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+            <span>Business Suite Preview</span>
+          </button>
+
           {!isSupabaseConfigured && (
             <button
               onClick={handleReset}

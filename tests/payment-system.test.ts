@@ -62,15 +62,31 @@ import {
   calculate50PercentDepositCents,
   validateApprovedOvernightQuotation,
 } from '../src/utils/quotationDepositCalculator.js';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import {
+  CheckoutCompletePage,
+  MAX_VERIFICATION_POLLS,
+  shouldShowServerVerifiedBadge,
+  resolveCheckoutVerificationOutcome,
+  getPendingUnverifiedMessage,
+} from '../src/components/CheckoutCompletePage.js';
 import {
   executeAdminDepositPaymentAction,
   resetDepositQuotationLocksForTesting,
+  handler as adminDepositHandler,
 } from '../netlify/functions/admin-deposit-payment.js';
+import {
+  ADMIN_DEPOSIT_PAYMENT_ENDPOINT,
+  parseAdminDepositApiResponse,
+  postAdminDepositPaymentApi,
+} from '../src/utils/adminDepositApi.js';
 import { ISLAND_PACKAGES } from '../src/data/islandPackages.js';
 import { DAY_TOUR_PACKAGES_CLIENT } from '../src/data/dayTourPackages.js';
 import { EXPERIENCES_DATA } from '../src/data/experiences.js';
 import { TRANSLATIONS } from '../src/data/translations.js';
 import {
+  calculateDayTripPriceBreakdown,
   getPanamaTomorrowDateISO,
   getPanamaUpcomingDates,
   validateDayTripStep4,
@@ -78,6 +94,8 @@ import {
   computeDayTripDraftFingerprint,
   buildDayTripCheckoutPayload,
 } from '../src/utils/dayTripBooking.js';
+import { DayTripBookingFlow } from '../src/components/planner/DayTripBookingFlow.js';
+import { getDayTourPublicRateDisplay } from '../src/services/seasonalPricingService.js';
 import {
   CHARTER_OPTIONS,
   resolveInitialCharterType,
@@ -1353,21 +1371,25 @@ async function runPaymentSecurityTests() {
     `hyphen=${hyphenFlag.isSandboxReturn}, underscore=${underscoreFlag.isSandboxReturn}`
   );
 
-  // Test 43: Panama City Day Tour authoritative pricing is correctly $142.00 (14200 cents) per person
+  // Test 43: Panama City Day Tour authoritative pricing is $145.00 + 7% tax ($155.15 / 15515 cents) per person
   const panamaCityCalc2Adults = calculateAuthoritativeDayTripAmount(2, 0, 'day-tour-panama-city');
   const panamaCityCalcFamily = calculateAuthoritativeDayTripAmount(2, 1, 'day-tour-panama-city');
 
   assert(
-    'Test 43: Panama City Day Tour authoritative pricing is correctly $142.00 (14200 cents) per person for different traveler counts',
+    'Test 43: Panama City Day Tour authoritative pricing is $145.00 + 7% tax per person for different traveler counts',
     Boolean(
       panamaCityCalc2Adults.valid === true &&
-        panamaCityCalc2Adults.amount === 284.00 &&
-        panamaCityCalc2Adults.amountInCents === 28400 &&
+        panamaCityCalc2Adults.amount === 310.30 &&
+        panamaCityCalc2Adults.amountInCents === 31030 &&
+        panamaCityCalc2Adults.breakdown?.subtotalInCents === 29000 &&
+        panamaCityCalc2Adults.breakdown?.taxInCents === 2030 &&
         panamaCityCalcFamily.valid === true &&
-        panamaCityCalcFamily.amount === 426.00 &&
-        panamaCityCalcFamily.amountInCents === 42600
+        panamaCityCalcFamily.amount === 465.45 &&
+        panamaCityCalcFamily.amountInCents === 46545 &&
+        panamaCityCalcFamily.breakdown?.subtotalInCents === 43500 &&
+        panamaCityCalcFamily.breakdown?.taxInCents === 3045
     ),
-    '2 adults = $284.00 (28400 cents); 2 adults + 1 child = $426.00 (42600 cents)',
+    '2 adults = $310.30 (31030 cents); 2 adults + 1 child = $465.45 (46545 cents)',
     `2Adults=$${panamaCityCalc2Adults.amount} (${panamaCityCalc2Adults.amountInCents}c), Family=$${panamaCityCalcFamily.amount} (${panamaCityCalcFamily.amountInCents}c)`
   );
 
@@ -1465,21 +1487,21 @@ async function runPaymentSecurityTests() {
     `status=${publicDayTourRes.statusCode}, mode=${publicDayTourBody.mode}, env=${publicDayTourBody.environment}`
   );
 
-  // Test 46: Panama City Day Tour 2 adults authoritative pricing is precisely $284.00 (28400 cents)
+  // Test 46: Panama City Day Tour 2 adults authoritative pricing is precisely $310.30 (31030 cents) with 7% tax
   const panamaCity2AdultsCheck = calculateAuthoritativeDayTripAmount(2, 0, 'day-tour-panama-city');
   const carti2AdultsCheck = calculateAuthoritativeDayTripAmount(2, 0, 'day-tour-port');
 
   assert(
-    'Test 46: Authoritative day tour pricing correctly computes $284.00 for 2 adults Panama City and $138.00 for 2 adults Cartí Port',
+    'Test 46: Authoritative day tour pricing correctly computes $310.30 for 2 adults Panama City and $138.00 for 2 adults Cartí Port',
     Boolean(
       panamaCity2AdultsCheck.valid === true &&
-        panamaCity2AdultsCheck.amount === 284.00 &&
-        panamaCity2AdultsCheck.amountInCents === 28400 &&
+        panamaCity2AdultsCheck.amount === 310.30 &&
+        panamaCity2AdultsCheck.amountInCents === 31030 &&
         carti2AdultsCheck.valid === true &&
         carti2AdultsCheck.amount === 138.00 &&
         carti2AdultsCheck.amountInCents === 13800
     ),
-    'Panama City 2 pax = $284.00; Cartí Port 2 pax = $138.00',
+    'Panama City 2 pax = $310.30; Cartí Port 2 pax = $138.00',
     `panamaCity=$${panamaCity2AdultsCheck.amount}, carti=$${carti2AdultsCheck.amount}`
   );
 
@@ -2839,16 +2861,31 @@ async function runPaymentSecurityTests() {
             return { data: null, error: { message: `Atomic reconciliation failed: Gateway operation ID ${p_gateway_operation_id.trim()} is already assigned to another transaction (${duplicateTx.id}).` } };
           }
 
+          const isDeposit = (tx.payment_type || 'full') === 'deposit';
+          const targetBookingStatus = isDeposit ? 'deposit_received' : 'fully_confirmed';
+
           let alreadyApproved = false;
-          if (['pending', 'processing'].includes(tx.status)) {
+          if (['pending', 'processing', 'needs_manual_review'].includes(tx.status)) {
             alreadyApproved = false;
-            if (!booking.status || booking.status !== 'pending_payment') {
-              return { data: null, error: { message: `Atomic reconciliation failed: Associated booking_requests row ${bookingRef} has status ${booking.status || 'NULL'}, but automatic reconciliation requires status pending_payment.` } };
+            if (isDeposit) {
+              if (!booking.status || !['pending_payment', 'awaiting_payment', 'quotation_sent', 'availability_confirmed', 'request_received'].includes(booking.status)) {
+                return { data: null, error: { message: `Atomic reconciliation failed: Deposit booking_requests row ${bookingRef} has incompatible status ${booking.status || 'NULL'}.` } };
+              }
+            } else {
+              if (!booking.status || booking.status !== 'pending_payment') {
+                return { data: null, error: { message: `Atomic reconciliation failed: Associated booking_requests row ${bookingRef} has status ${booking.status || 'NULL'}, but automatic reconciliation requires status pending_payment.` } };
+              }
             }
           } else if (tx.status === 'approved') {
             alreadyApproved = true;
-            if (!booking.status || !['pending_payment', 'fully_confirmed'].includes(booking.status)) {
-              return { data: null, error: { message: `Atomic reconciliation failed: Associated booking_requests row ${bookingRef} has status ${booking.status || 'NULL'}, which is incompatible with approved transaction reconciliation.` } };
+            if (isDeposit) {
+              if (!booking.status || !['pending_payment', 'awaiting_payment', 'quotation_sent', 'availability_confirmed', 'request_received', 'deposit_received'].includes(booking.status)) {
+                return { data: null, error: { message: `Atomic reconciliation failed: Deposit booking_requests row ${bookingRef} has status ${booking.status || 'NULL'}, which is incompatible with approved deposit reconciliation.` } };
+              }
+            } else {
+              if (!booking.status || !['pending_payment', 'fully_confirmed'].includes(booking.status)) {
+                return { data: null, error: { message: `Atomic reconciliation failed: Associated booking_requests row ${bookingRef} has status ${booking.status || 'NULL'}, which is incompatible with approved transaction reconciliation.` } };
+              }
             }
             if (!tx.gateway_operation_id || tx.gateway_operation_id.trim() !== p_gateway_operation_id.trim()) {
               return { data: null, error: { message: `Atomic reconciliation failed: Transaction ${p_transaction_id} is already approved under operation ID ${tx.gateway_operation_id}, cannot overwrite with ${p_gateway_operation_id.trim()}.` } };
@@ -2866,7 +2903,7 @@ async function runPaymentSecurityTests() {
             const prefix = tx.environment === 'sandbox' ? '[TEST / RECONCILED]' : '[RECONCILED]';
             newNotes = currentNotes.includes(prefix) ? currentNotes : `${prefix} ${currentNotes}`.trim();
           }
-          booking.status = 'fully_confirmed';
+          booking.status = targetBookingStatus;
           booking.special_notes = newNotes;
           booking.updated_at = new Date().toISOString();
           bookingUpdates.push({ ...booking });
@@ -2885,6 +2922,8 @@ async function runPaymentSecurityTests() {
               already_approved: alreadyApproved,
               payment_updated: 1,
               booking_updated: 1,
+              payment_type: tx.payment_type || 'full',
+              booking_status: targetBookingStatus,
               transaction_id: p_transaction_id,
               booking_reference: bookingRef,
               reconciled_at: new Date().toISOString(),
@@ -6902,22 +6941,33 @@ async function runPaymentSecurityTests() {
 
   const islandsContent149 = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TheIslands.tsx'), 'utf8');
   const gatewayContent149 = fs.readFileSync(path.resolve(process.cwd(), 'netlify/functions/paymentGateway.ts'), 'utf8');
+  const staticIslandsRate149 = getDayTourPublicRateDisplay({
+    lang: 'en',
+    persistentPricingEnabled: false,
+    isLoadingPricing: false,
+    pricingUnavailable: false,
+    pricingConfig: null,
+  });
 
   assert(
     'Test 149: Authoritative day tour totals (1/2/4 adults), server ignores tampered client prices, provisional notice removed, and preselection wired',
     Boolean(
-      pty1.amount === 142 && pty2.amount === 284 && pty4.amount === 568 &&
+      pty1.amount === 155.15 && pty2.amount === 310.30 && pty4.amount === 620.60 &&
       port1.amount === 69 && port2.amount === 138 && port4.amount === 276 &&
-      ptyTamperedBody.amount === 284 && ptyTamperedBody.amountInCents === 28400 &&
+      ptyTamperedBody.amount === 310.30 && ptyTamperedBody.amountInCents === 31030 &&
       portTamperedBody.amount === 138 && portTamperedBody.amountInCents === 13800 &&
-      capturedCmtns[0] === '284.00' && capturedCmtns[1] === '138.00' &&
+      capturedCmtns[0] === '310.30' && capturedCmtns[1] === '138.00' &&
       !islandsContent149.includes('Provisional rates subject to Petra') &&
       !islandsContent149.includes('Precios sujeto a confirmación final de Petra') &&
+      islandsContent149.includes('dayTourRatesDisplay.islandsCrossLink') &&
+      staticIslandsRate149.islandsCrossLink.includes('USD 145') &&
+      staticIslandsRate149.islandsCrossLink.includes('7%') &&
       islandsContent149.includes("'day-tour-panama-city'") &&
       islandsContent149.includes("'day-tour-port'") &&
-      !gatewayContent149.includes('$145')
+      gatewayContent149.includes('adultRate: 145.0') &&
+      gatewayContent149.includes('taxPercent: 7')
     ),
-    'PTY 1/2/4=$142/$284/$568, Port 1/2/4=$69/$138/$276, CMTN=[284.00,138.00], UI preselection wired',
+    'PTY 1/2/4=$155.15/$310.30/$620.60, Port 1/2/4=$69/$138/$276, CMTN=[310.30,138.00], UI preselection & 7% tax wired',
     `pty=[${pty1.amount},${pty2.amount},${pty4.amount}], port=[${port1.amount},${port2.amount},${port4.amount}], CMTN=${JSON.stringify(capturedCmtns)}`
   );
 
@@ -7603,8 +7653,10 @@ async function runPaymentSecurityTests() {
       panamaTomorrowEvening === '2027-03-10' &&
         panamaPillsEvening.length === 14 &&
         panamaPillsEvening[0].iso === '2027-03-10' &&
-        DAY_TOUR_PACKAGES_CLIENT['day-tour-panama-city'].pricePerPerson === 142 &&
+        DAY_TOUR_PACKAGES_CLIENT['day-tour-panama-city'].pricePerPerson === 145 &&
+        DAY_TOUR_PACKAGES_CLIENT['day-tour-panama-city'].taxPercent === 7 &&
         DAY_TOUR_PACKAGES_CLIENT['day-tour-port'].pricePerPerson === 69 &&
+        DAY_TOUR_PACKAGES_CLIENT['day-tour-port'].taxPercent === 0 &&
         multiDayPkg.id === 'multi-day-exploration' &&
         multiDayEsAllSpanish &&
         charterTypesOk &&
@@ -8612,6 +8664,1201 @@ async function runPaymentSecurityTests() {
     ),
     '0 secret hits in new/updated UI files; SQL migration enforces deposit_received & partial unique index',
     `secretHits=${newSecretHits.length}, hasDepositSql=${sqlMigrationText.includes('deposit_received')}`
+  );
+
+  // TEST 174: Regression test verifying CMS deposit endpoint matches deployed Netlify function path & _redirects/netlify.toml ordering
+  const depositFunctionPath = path.resolve(process.cwd(), 'netlify/functions/admin-deposit-payment.ts');
+  const publicRedirectsText = fs.readFileSync(path.resolve(process.cwd(), 'public/_redirects'), 'utf8');
+  const netlifyTomlText = fs.readFileSync(path.resolve(process.cwd(), 'netlify.toml'), 'utf8');
+  const depositSectionText = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/admin/DepositPaymentLinksSection.tsx'),
+    'utf8'
+  );
+
+  const expectedDeployedFunctionUrl = '/.netlify/functions/admin-deposit-payment';
+  const explicitRedirectLineIdx = publicRedirectsText
+    .split(/\r?\n/)
+    .findIndex((line) => line.includes('/api/admin/deposit-payment') && line.includes(expectedDeployedFunctionUrl) && line.includes('200!'));
+  const wildcardApiLineIdx = publicRedirectsText
+    .split(/\r?\n/)
+    .findIndex((line) => line.trim().startsWith('/api/*'));
+  const tomlHasExplicitRule =
+    netlifyTomlText.includes('from = "/api/admin/deposit-payment"') &&
+    netlifyTomlText.includes(`to = "${expectedDeployedFunctionUrl}"`);
+
+  assert(
+    'Test 174 (Endpoint & Redirect Regression): Frontend ADMIN_DEPOSIT_PAYMENT_ENDPOINT matches deployed Netlify function path; public/_redirects & netlify.toml explicitly route /api/admin/deposit-payment before /api/*',
+    Boolean(
+      ADMIN_DEPOSIT_PAYMENT_ENDPOINT === expectedDeployedFunctionUrl &&
+        fs.existsSync(depositFunctionPath) &&
+        depositSectionText.includes('ADMIN_DEPOSIT_PAYMENT_ENDPOINT') &&
+        !depositSectionText.includes("'/api/admin/deposit-payment'") &&
+        explicitRedirectLineIdx >= 0 &&
+        wildcardApiLineIdx > explicitRedirectLineIdx &&
+        tomlHasExplicitRule
+    ),
+    `endpoint=${expectedDeployedFunctionUrl}, functionExists=true, redirectBeforeWildcard=true`,
+    `endpoint=${ADMIN_DEPOSIT_PAYMENT_ENDPOINT}, fnExists=${fs.existsSync(depositFunctionPath)}, redirectIdx=${explicitRedirectLineIdx}, splatIdx=${wildcardApiLineIdx}, toml=${tomlHasExplicitRule}`
+  );
+
+  // TEST 175: End-to-end authenticated POST & method check through postAdminDepositPaymentApi -> adminDepositHandler
+  const mockDb175 = createDepositMockSupabase({
+    quotations: [makeApprovedOvernightRow('q-175', 600)],
+    inquiries: [{ id: 'inq-600', customer_id: 'cust-600' }],
+    customers: [{ id: 'cust-600', full_name: 'Elena Vance', email: 'elena@example.com' }],
+  });
+
+  let observedEndpoint175 = '';
+  let observedMethod175 = '';
+  let observedAuthHeader175 = '';
+
+  const bridgeFetchToHandler = (async (url: string | URL | Request, init?: RequestInit) => {
+    observedEndpoint175 = String(url);
+    observedMethod175 = String(init?.method || 'GET');
+    const hdrs = (init?.headers || {}) as Record<string, string>;
+    observedAuthHeader175 = hdrs.Authorization || hdrs.authorization || '';
+
+    const handlerRes = await adminDepositHandler(
+      {
+        httpMethod: observedMethod175,
+        headers: {
+          'content-type': hdrs['Content-Type'] || 'application/json',
+          authorization: observedAuthHeader175,
+        },
+        body: typeof init?.body === 'string' ? init.body : null,
+      },
+      {},
+      { supabaseClient: mockDb175 as any, envOverride: depositEnv, fetchFn: mockAntiTamperFetch }
+    );
+
+    return {
+      ok: handlerRes.statusCode >= 200 && handlerRes.statusCode < 300,
+      status: handlerRes.statusCode,
+      headers: new Headers(handlerRes.headers),
+      text: async () => handlerRes.body,
+    } as unknown as Response;
+  }) as unknown as typeof fetch;
+
+  const getMethodCheck = await adminDepositHandler({
+    httpMethod: 'GET',
+    headers: {},
+    body: null,
+  });
+
+  const postListViaClient = await postAdminDepositPaymentApi(
+    'valid-admin-token',
+    { action: 'list_deposit_quotations' },
+    bridgeFetchToHandler
+  );
+
+  const postNoAuthHandler = await adminDepositHandler(
+    {
+      httpMethod: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'list_deposit_quotations' }),
+    },
+    {},
+    { supabaseClient: mockDb175 as any, envOverride: depositEnv }
+  );
+
+  assert(
+    'Test 175 (Authenticated POST Round-Trip): CMS client posts JSON + Bearer JWT directly to /.netlify/functions/admin-deposit-payment; GET returns 405 & missing JWT returns 401',
+    Boolean(
+      observedEndpoint175 === '/.netlify/functions/admin-deposit-payment' &&
+        observedMethod175 === 'POST' &&
+        observedAuthHeader175 === 'Bearer valid-admin-token' &&
+        postListViaClient.ok === true &&
+        postListViaClient.status === 200 &&
+        postListViaClient.data.success === true &&
+        Array.isArray(postListViaClient.data.items) &&
+        postListViaClient.data.items.length === 1 &&
+        getMethodCheck.statusCode === 405 &&
+        postNoAuthHandler.statusCode === 401
+    ),
+    'POST to /.netlify/functions/admin-deposit-payment returns 200 items=[1]; GET=405; missing auth=401',
+    `url=${observedEndpoint175}, method=${observedMethod175}, postStatus=${postListViaClient.status}, getStatus=${getMethodCheck.statusCode}, noAuth=${postNoAuthHandler.statusCode}`
+  );
+
+  // TEST 176: Graceful handling of non-JSON HTTP error responses (HTML 404, 502 text, 200 SPA HTML fallback, empty 504)
+  const html404Res = await postAdminDepositPaymentApi(
+    'valid-admin-token',
+    { action: 'list_deposit_quotations' },
+    (async () =>
+      ({
+        ok: false,
+        status: 404,
+        headers: new Headers({ 'content-type': 'text/html; charset=utf-8' }),
+        text: async () => '<!DOCTYPE html><html><head><title>Not Found</title></head><body>404</body></html>',
+      }) as unknown as Response) as unknown as typeof fetch
+  );
+
+  const gateway502TextRes = await parseAdminDepositApiResponse({
+    ok: false,
+    status: 502,
+    headers: new Headers({ 'content-type': 'text/plain' }),
+    text: async () => 'Bad Gateway upstream error',
+  });
+
+  const spa200HtmlRes = await parseAdminDepositApiResponse({
+    ok: true,
+    status: 200,
+    headers: new Headers({ 'content-type': 'text/html' }),
+    text: async () => '<!doctype html><html><body>SPA Index</body></html>',
+  });
+
+  const empty504Res = await parseAdminDepositApiResponse({
+    ok: false,
+    status: 504,
+    headers: new Headers(),
+    text: async () => '',
+  });
+
+  assert(
+    'Test 176 (Non-JSON Error Resilience): CMS API helper handles 404 HTML, 502 plain text, 200 SPA HTML, and empty 504 without throwing SyntaxError',
+    Boolean(
+      !html404Res.ok &&
+        html404Res.status === 404 &&
+        html404Res.data.success === false &&
+        html404Res.data.nonJsonResponse === true &&
+        typeof html404Res.data.error === 'string' &&
+        html404Res.data.error.includes('404') &&
+        !gateway502TextRes.ok &&
+        gateway502TextRes.data.nonJsonResponse === true &&
+        !spa200HtmlRes.ok &&
+        spa200HtmlRes.data.nonJsonResponse === true &&
+        !empty504Res.ok &&
+        empty504Res.data.nonJsonResponse === true
+    ),
+    'all 4 non-JSON responses return ok=false, nonJsonResponse=true, clean error message',
+    `html404=${html404Res.ok}/${html404Res.data.nonJsonResponse}, text502=${gateway502TextRes.ok}, spa200=${spa200HtmlRes.ok}, empty504=${empty504Res.ok}`
+  );
+
+  // TEST 177: CheckoutCompletePage polling limit transitions unresolved 'verifying' -> 'pending' cleanly (EN & ES) while preserving 'confirmed'
+  const poll0Outcome = resolveCheckoutVerificationOutcome({
+    ok: true,
+    backendState: 'verifying',
+    backendMessage: 'Payment verification in progress.',
+    currentPollCount: 0,
+    lang: 'en',
+  });
+  const poll3Outcome = resolveCheckoutVerificationOutcome({
+    ok: true,
+    backendState: 'verifying',
+    backendMessage: 'Payment verification in progress.',
+    currentPollCount: 3,
+    lang: 'en',
+  });
+  const poll4UnresolvedEn = resolveCheckoutVerificationOutcome({
+    ok: true,
+    backendState: 'verifying',
+    backendMessage: 'Payment verification in progress. Please hold on.',
+    currentPollCount: MAX_VERIFICATION_POLLS,
+    lang: 'en',
+  });
+  const poll4UnresolvedEs = resolveCheckoutVerificationOutcome({
+    ok: true,
+    backendState: 'verifying',
+    backendMessage: 'Verificando...',
+    currentPollCount: MAX_VERIFICATION_POLLS,
+    lang: 'es',
+  });
+  const poll4Confirmed = resolveCheckoutVerificationOutcome({
+    ok: true,
+    backendState: 'confirmed',
+    backendMessage: 'Payment verified successfully and booking confirmed.',
+    currentPollCount: MAX_VERIFICATION_POLLS,
+    lang: 'en',
+  });
+
+  assert(
+    'Test 177 (CheckoutCompletePage Polling Limit): Unresolved verification stays verifying on polls 0..3 and transitions to pending/unverified at poll 4 while allowing confirmed',
+    Boolean(
+      MAX_VERIFICATION_POLLS === 4 &&
+        poll0Outcome.nextStatus === 'verifying' &&
+        poll3Outcome.nextStatus === 'verifying' &&
+        poll4UnresolvedEn.nextStatus === 'pending' &&
+        poll4UnresolvedEn.resolvedMessage === getPendingUnverifiedMessage('en') &&
+        poll4UnresolvedEs.nextStatus === 'pending' &&
+        poll4UnresolvedEs.resolvedMessage === getPendingUnverifiedMessage('es') &&
+        poll4Confirmed.nextStatus === 'confirmed'
+    ),
+    'polls 0..3=verifying; poll 4 unresolved=pending (EN/ES); poll 4 confirmed=confirmed',
+    `p0=${poll0Outcome.nextStatus}, p3=${poll3Outcome.nextStatus}, p4UnresEn=${poll4UnresolvedEn.nextStatus}, p4UnresEs=${poll4UnresolvedEs.nextStatus}, p4Conf=${poll4Confirmed.nextStatus}`
+  );
+
+  // TEST 178: Server-to-Server Verified green badge renders ONLY when status === 'confirmed' (hidden on verifying/pending/contact_support)
+  const initialVerifyingMarkup = renderToStaticMarkup(
+    React.createElement(CheckoutCompletePage, { onBackToHome: () => {}, lang: 'en' })
+  );
+  const checkoutCompleteSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/CheckoutCompletePage.tsx'),
+    'utf8'
+  );
+
+  assert(
+    'Test 178 (CheckoutCompletePage Badge Gating): Green Server-to-Server Reconciler badge renders ONLY for confirmed status and is absent while verifying or pending',
+    Boolean(
+      shouldShowServerVerifiedBadge('confirmed') === true &&
+        shouldShowServerVerifiedBadge('verifying') === false &&
+        shouldShowServerVerifiedBadge('pending') === false &&
+        shouldShowServerVerifiedBadge('contact_support') === false &&
+        !initialVerifyingMarkup.includes('Verified via PagueloFacil Server-to-Server Reconciler') &&
+        initialVerifyingMarkup.includes('Verifying with PagueloFacil...') &&
+        checkoutCompleteSrc.includes('{shouldShowServerVerifiedBadge(status) && (')
+    ),
+    'badge helper true ONLY on confirmed; initial verifying SSR HTML excludes green verified banner',
+    `confirmed=${shouldShowServerVerifiedBadge('confirmed')}, verifying=${shouldShowServerVerifiedBadge('verifying')}, pending=${shouldShowServerVerifiedBadge('pending')}, inInitialHtml=${initialVerifyingMarkup.includes('Verified via PagueloFacil Server-to-Server Reconciler')}`
+  );
+
+  // TEST 179: CheckoutCompletePage preserves Check Status Again manual re-check, pending label, no-referrer, credentials, and URL token scrubbing
+  assert(
+    'Test 179 (CheckoutCompletePage Retry & Security Wiring): Pending/unverified screen provides Check Status Again button wired to handleManualRecheck and preserves security controls',
+    Boolean(
+      checkoutCompleteSrc.includes('Payment Pending — Not Yet Confirmed') &&
+        checkoutCompleteSrc.includes('Pago Pendiente — Verificación No Confirmada') &&
+        checkoutCompleteSrc.includes('onClick={handleManualRecheck}') &&
+        checkoutCompleteSrc.includes('Check Status Again') &&
+        checkoutCompleteSrc.includes("credentials: 'include'") &&
+        checkoutCompleteSrc.includes("meta.content = 'no-referrer'") &&
+        checkoutCompleteSrc.includes('window.history.replaceState')
+    ),
+    'pending labels, manual recheck handler, credentials=include, no-referrer, and URL scrubbing present',
+    'verified CheckoutCompletePage.tsx retry and security wiring'
+  );
+
+  // =====================================================================
+  // STAGE 2 — TEST-FIRST RECONCILIATION VALIDATION (GNY-296606 INCIDENT)
+  // =====================================================================
+  const stage2Token = 'pvt_gny296606_secret_capability';
+  const stage2TokenHash = crypto.createHash('sha256').update(stage2Token).digest('hex');
+  const stage2ProdEnv = {
+    PAGUELOFACIL_ACCESS_TOKEN: 'LIVE_PROD_TOKEN_STAGE2',
+    PAGUELOFACIL_MERCHANT_ID: '174335',
+    PAGUELOFACIL_RETURN_URL: 'https://gunayalapanama.com/checkout/complete',
+  };
+
+  function makeGny296606MockState() {
+    return createMockSupabaseState(
+      [
+        {
+          id: 'tx-gny-296606',
+          booking_reference: 'GNY-296606',
+          booking_type: 'day-trip',
+          payment_type: 'full',
+          environment: 'production',
+          status: 'pending',
+          expected_amount: 426.0,
+          amount_in_cents: 42600,
+          currency: 'USD',
+          gateway_operation_id: null,
+          gateway_link_code: 'LK-AHQDEMDBFJYU6FKE',
+          idempotency_key: 'idem_gny_296606',
+          audit_metadata: {
+            verification_token_hash: stage2TokenHash,
+          },
+          created_at: new Date().toISOString(),
+        },
+      ],
+      [
+        {
+          booking_reference: 'GNY-296606',
+          status: 'pending_payment',
+        },
+      ]
+    );
+  }
+
+  const declinedGny296606GatewayRecord = {
+    codOper: 'LK-YPU3BVN9ZE6Z',
+    id: 14279325,
+    status: 0,
+    estado: 'Rechazada',
+    txType: 'AUTH_CAPTURE',
+    authCurrency: '840',
+    authAmount: 426.0,
+    idMerchant: '174335',
+    customParm1: 'GNY-296606',
+    linkCode: 'LK-AHQDEMDBFJYU6FKE',
+    razon: 'Issuer Decline (Refer to Issuer)',
+    urlString: 'https://gunayalapanama.com/checkout/complete?bookingReference=GNY-296606',
+  };
+
+  const approvedRetryGny296606GatewayRecord = {
+    codOper: 'LK-RETRY-OK-296606',
+    id: 14279999,
+    status: 1,
+    txType: 'AUTH_CAPTURE',
+    authCurrency: '840',
+    authAmount: 426.0,
+    idMerchant: '174335',
+    customParm1: 'GNY-296606',
+    linkCode: 'LK-AHQDEMDBFJYU6FKE',
+    urlString: 'https://gunayalapanama.com/checkout/complete?bookingReference=GNY-296606',
+  };
+
+  // TEST 180: Relationship-verified declined operation (gateway_operation_id = null) recognized as declined, not approved or absent
+  const state180 = makeGny296606MockState();
+  const fetch180DeclinedDiscovery = (async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      data: [declinedGny296606GatewayRecord],
+    }),
+  })) as unknown as typeof fetch;
+
+  const res180 = await reconcilePaymentTransaction({
+    bookingReference: 'GNY-296606',
+    linkCode: 'LK-AHQDEMDBFJYU6FKE',
+    environment: 'production',
+    supabaseClient: state180 as any,
+    env: stage2ProdEnv,
+    fetchFn: fetch180DeclinedDiscovery,
+  });
+
+  assert(
+    'Test 180 (GNY-296606 Declined Recognition): Relationship-verified declined operation LK-YPU3BVN9ZE6Z with null gateway_operation_id is recognized as declined (not approved or absent)',
+    Boolean(
+      res180.success === false &&
+        res180.category === 'declined' &&
+        res180.operationCode === 'LK-YPU3BVN9ZE6Z'
+    ),
+    'success=false, category=declined, operationCode=LK-YPU3BVN9ZE6Z',
+    `success=${res180.success}, category=${res180.category}, operationCode=${res180.operationCode || 'undefined'}`
+  );
+
+  // TEST 181: Declined attempt NEVER calls approval RPC, confirms booking, or records amount_paid
+  const state181 = makeGny296606MockState();
+  let approvalRpcCalls181 = 0;
+  const origRpc181 = state181.rpc;
+  state181.rpc = async (fnName: string, args: any) => {
+    if (fnName === 'reconcile_payment_and_booking_atomic') {
+      approvalRpcCalls181++;
+    }
+    return origRpc181(fnName, args);
+  };
+
+  const fetch181DirectDecline = (async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      data: [declinedGny296606GatewayRecord],
+    }),
+  })) as unknown as typeof fetch;
+
+  const directDeclineRes181 = await reconcilePaymentTransaction({
+    bookingReference: 'GNY-296606',
+    operationCode: 'LK-YPU3BVN9ZE6Z',
+    linkCode: 'LK-AHQDEMDBFJYU6FKE',
+    environment: 'production',
+    supabaseClient: state181 as any,
+    env: stage2ProdEnv,
+    fetchFn: fetch181DirectDecline,
+  });
+
+  const discoveryDeclineRes181 = await reconcilePaymentTransaction({
+    bookingReference: 'GNY-296606',
+    linkCode: 'LK-AHQDEMDBFJYU6FKE',
+    environment: 'production',
+    supabaseClient: state181 as any,
+    env: stage2ProdEnv,
+    fetchFn: fetch181DirectDecline,
+  });
+
+  const webhookDeclineRes181 = await webhookHandler(
+    {
+      httpMethod: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        Estado: 'Rechazada',
+        Oper: 'LK-YPU3BVN9ZE6Z',
+        PARM_1: 'GNY-296606',
+      }),
+    },
+    {},
+    { supabaseClient: state181 as any, env: stage2ProdEnv, fetchFn: fetch181DirectDecline }
+  );
+
+  const tx181After = state181.getPaymentByRef('GNY-296606');
+  const booking181After = state181.getBookingByRef('GNY-296606');
+
+  assert(
+    'Test 181 (Decline Safety Invariants): Declined attempt NEVER calls reconcile_payment_and_booking_atomic, confirms booking, or records amount_paid',
+    Boolean(
+      approvalRpcCalls181 === 0 &&
+        directDeclineRes181.success === false &&
+        directDeclineRes181.category === 'declined' &&
+        discoveryDeclineRes181.success === false &&
+        webhookDeclineRes181.statusCode !== 200 &&
+        tx181After?.status !== 'approved' &&
+        (tx181After?.amount_paid === undefined || tx181After?.amount_paid === null) &&
+        booking181After?.status === 'pending_payment'
+    ),
+    'approvalRpcCalls=0, tx.status!=approved, amount_paid=null, booking.status=pending_payment',
+    `rpcCalls=${approvalRpcCalls181}, txStatus=${tx181After?.status}, paid=${tx181After?.amount_paid}, booking=${booking181After?.status}`
+  );
+
+  // TEST 182: Subsequent authenticated approved $426 attempt on same hosted link takes priority over earlier decline and confirms booking
+  const state182 = makeGny296606MockState();
+  const fetch182DeclineThenApprove = (async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      data: [
+        declinedGny296606GatewayRecord,
+        approvedRetryGny296606GatewayRecord,
+      ],
+    }),
+  })) as unknown as typeof fetch;
+
+  const res182 = await reconcilePaymentTransaction({
+    bookingReference: 'GNY-296606',
+    linkCode: 'LK-AHQDEMDBFJYU6FKE',
+    environment: 'production',
+    supabaseClient: state182 as any,
+    env: stage2ProdEnv,
+    fetchFn: fetch182DeclineThenApprove,
+  });
+
+  const tx182After = state182.getPaymentByRef('GNY-296606');
+  const booking182After = state182.getBookingByRef('GNY-296606');
+
+  assert(
+    'Test 182 (Approved Retry Precedence): Approved $426 attempt LK-RETRY-OK-296606 on same link takes priority over declined LK-YPU3BVN9ZE6Z and confirms booking',
+    Boolean(
+      res182.success === true &&
+        res182.category === 'approved' &&
+        res182.operationCode === 'LK-RETRY-OK-296606' &&
+        tx182After?.status === 'approved' &&
+        tx182After?.amount_paid === 426 &&
+        booking182After?.status === 'fully_confirmed'
+    ),
+    'category=approved, op=LK-RETRY-OK-296606, paid=426, booking=fully_confirmed',
+    `category=${res182.category}, op=${res182.operationCode}, tx=${tx182After?.status}, booking=${booking182After?.status}`
+  );
+
+  // TEST 183: Unrelated declined operation cannot affect booking GNY-296606
+  const state183 = makeGny296606MockState();
+  const unrelatedDeclinedRecord = {
+    codOper: 'LK-OTHER-DECLINE-999',
+    id: 99999999,
+    status: 0,
+    txType: 'AUTH_CAPTURE',
+    authCurrency: '840',
+    authAmount: 142.0,
+    idMerchant: '174335',
+    customParm1: 'GNY-999999',
+    linkCode: 'LK-OTHER-LINK-999',
+    urlString: 'https://gunayalapanama.com/checkout/complete?bookingReference=GNY-999999',
+  };
+
+  const fetch183Unrelated = (async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      data: [unrelatedDeclinedRecord],
+    }),
+  })) as unknown as typeof fetch;
+
+  const res183Discovery = await reconcilePaymentTransaction({
+    bookingReference: 'GNY-296606',
+    linkCode: 'LK-AHQDEMDBFJYU6FKE',
+    environment: 'production',
+    supabaseClient: state183 as any,
+    env: stage2ProdEnv,
+    fetchFn: fetch183Unrelated,
+  });
+
+  // Also ensure passing an unrelated operationCode explicitly cannot classify GNY-296606 as declined
+  const res183DirectMismatch = await reconcilePaymentTransaction({
+    bookingReference: 'GNY-296606',
+    operationCode: 'LK-OTHER-DECLINE-999',
+    linkCode: 'LK-AHQDEMDBFJYU6FKE',
+    environment: 'production',
+    supabaseClient: state183 as any,
+    env: stage2ProdEnv,
+    fetchFn: fetch183Unrelated,
+  });
+
+  assert(
+    'Test 183 (Cross-Booking Decline Isolation): Unrelated declined operation GNY-999999 cannot mark GNY-296606 declined or alter its record',
+    Boolean(
+      res183Discovery.success === false &&
+        res183Discovery.category === 'absent_records' &&
+        res183DirectMismatch.success === false &&
+        res183DirectMismatch.category !== 'declined' &&
+        state183.getPaymentByRef('GNY-296606')?.status === 'pending' &&
+        state183.getPaymentByRef('GNY-296606')?.gateway_operation_id === null &&
+        state183.getBookingByRef('GNY-296606')?.status === 'pending_payment'
+    ),
+    'discovery=absent_records, directMismatch!=declined, GNY-296606 untouched',
+    `discovery=${res183Discovery.category}, directMismatch=${res183DirectMismatch.category}, txStatus=${state183.getPaymentByRef('GNY-296606')?.status}`
+  );
+
+  // TEST 184: Missing identifiers, mismatched amounts, unknown gateway responses, and incomplete relationship evidence fail safely
+  const state184 = makeGny296606MockState();
+
+  const missingIdsRes184 = await reconcilePaymentTransaction({
+    environment: 'production',
+    supabaseClient: state184 as any,
+    env: stage2ProdEnv,
+    fetchFn: fetch180DeclinedDiscovery,
+  });
+
+  const amountMismatchRes184 = await reconcilePaymentTransaction({
+    bookingReference: 'GNY-296606',
+    operationCode: 'LK-MISMATCH-AMT',
+    environment: 'production',
+    supabaseClient: state184 as any,
+    env: stage2ProdEnv,
+    fetchFn: (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: [
+          {
+            ...approvedRetryGny296606GatewayRecord,
+            codOper: 'LK-MISMATCH-AMT',
+            authAmount: 69.0, // Mismatch vs $426.00 expected
+          },
+        ],
+      }),
+    })) as unknown as typeof fetch,
+  });
+
+  const unknownStatusRes184 = await reconcilePaymentTransaction({
+    bookingReference: 'GNY-296606',
+    operationCode: 'LK-UNKNOWN-STATUS',
+    environment: 'production',
+    supabaseClient: state184 as any,
+    env: stage2ProdEnv,
+    fetchFn: (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: [
+          {
+            ...approvedRetryGny296606GatewayRecord,
+            codOper: 'LK-UNKNOWN-STATUS',
+            status: 9,
+            txType: 'UNKNOWN_GATEWAY_TYPE',
+          },
+        ],
+      }),
+    })) as unknown as typeof fetch,
+  });
+
+  const incompleteRelRes184 = await reconcilePaymentTransaction({
+    bookingReference: 'GNY-296606',
+    operationCode: 'LK-NO-REL-EVIDENCE',
+    environment: 'production',
+    supabaseClient: state184 as any,
+    env: stage2ProdEnv,
+    fetchFn: (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: [
+          {
+            codOper: 'LK-NO-REL-EVIDENCE',
+            status: 1,
+            txType: 'AUTH_CAPTURE',
+            authCurrency: '840',
+            authAmount: 426.0,
+            idMerchant: '174335',
+            // customParm1, linkCode, urlString intentionally absent
+          },
+        ],
+      }),
+    })) as unknown as typeof fetch,
+  });
+
+  assert(
+    'Test 184 (Fail-Safe Guardrails): Missing identifiers, mismatched amounts ($69 vs $426), unknown status/type, and incomplete relationship evidence fail safely and remain unconfirmed',
+    Boolean(
+      !missingIdsRes184.success &&
+        missingIdsRes184.category === 'mismatched_identifiers' &&
+        !amountMismatchRes184.success &&
+        amountMismatchRes184.category === 'validation_rejection' &&
+        !unknownStatusRes184.success &&
+        unknownStatusRes184.category === 'validation_rejection' &&
+        !incompleteRelRes184.success &&
+        incompleteRelRes184.category === 'needs_manual_review' &&
+        state184.getPaymentByRef('GNY-296606')?.status === 'pending' &&
+        state184.getBookingByRef('GNY-296606')?.status === 'pending_payment'
+    ),
+    'all 4 fail safely (mismatched_identifiers, validation_rejection, validation_rejection, needs_manual_review); booking unconfirmed',
+    `missing=${missingIdsRes184.category}, amt=${amountMismatchRes184.category}, unk=${unknownStatusRes184.category}, rel=${incompleteRelRes184.category}`
+  );
+
+  // TEST 185: check-payment-status returns clear declined result on verified decline WITHOUT blocking later approved retry
+  resetPaymentStatusRateLimitStoreForTesting();
+  const state185 = makeGny296606MockState();
+
+  const statusRes185Declined = await checkPaymentStatusHandler(
+    {
+      httpMethod: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.20.30.1' },
+      body: JSON.stringify({
+        bookingReference: 'GNY-296606',
+        verificationKey: stage2Token,
+      }),
+    },
+    {},
+    {
+      supabaseClient: state185 as any,
+      env: stage2ProdEnv,
+      fetchFn: fetch180DeclinedDiscovery,
+    }
+  );
+  const body185Declined = JSON.parse(statusRes185Declined.body);
+
+  // Subsequent retry succeeds on the same link without being blocked by the prior decline
+  const statusRes185RetryApproved = await checkPaymentStatusHandler(
+    {
+      httpMethod: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.20.30.2' },
+      body: JSON.stringify({
+        bookingReference: 'GNY-296606',
+        verificationKey: stage2Token,
+      }),
+    },
+    {},
+    {
+      supabaseClient: state185 as any,
+      env: stage2ProdEnv,
+      fetchFn: fetch182DeclineThenApprove,
+    }
+  );
+  const body185RetryApproved = JSON.parse(statusRes185RetryApproved.body);
+
+  assert(
+    'Test 185 (Status Check Decline & Safe Retry): check-payment-status reports clear declined state (not verifying) on LK-YPU3BVN9ZE6Z without blocking subsequent approved retry to confirmed',
+    Boolean(
+      statusRes185Declined.statusCode === 200 &&
+        body185Declined.success === false &&
+        body185Declined.state !== 'verifying' &&
+        /declin|reject|contact_support/i.test(String(body185Declined.state)) &&
+        /declin|issuer|rechaz/i.test(String(body185Declined.message)) &&
+        statusRes185RetryApproved.statusCode === 200 &&
+        body185RetryApproved.success === true &&
+        body185RetryApproved.state === 'confirmed' &&
+        state185.getPaymentByRef('GNY-296606')?.status === 'approved' &&
+        state185.getBookingByRef('GNY-296606')?.status === 'fully_confirmed'
+    ),
+    '1st call=declined/contact_support with decline notice (not verifying); 2nd retry call=confirmed',
+    `1st=(state:${body185Declined.state}, msg:${body185Declined.message}), 2nd=(state:${body185RetryApproved.state}, booking:${state185.getBookingByRef('GNY-296606')?.status})`
+  );
+
+  // TEST 186: Existing 50% deposit payment and full day-tour confirmed payment behavior remain unchanged
+  const state186 = createMockSupabaseState(
+    [
+      {
+        id: 'tx-dep-186',
+        booking_reference: 'GNY-DEP-186',
+        booking_type: 'overnight',
+        payment_type: 'deposit',
+        environment: 'production',
+        status: 'pending',
+        expected_amount: 300.0,
+        amount_in_cents: 30000,
+        currency: 'USD',
+        gateway_operation_id: null,
+        gateway_link_code: 'LK-DEP-LINK-186',
+        idempotency_key: 'idem_dep_186',
+      },
+      {
+        id: 'tx-full-186',
+        booking_reference: 'GNY-FULL-186',
+        booking_type: 'day-trip',
+        payment_type: 'full',
+        environment: 'production',
+        status: 'pending',
+        expected_amount: 426.0,
+        amount_in_cents: 42600,
+        currency: 'USD',
+        gateway_operation_id: null,
+        gateway_link_code: 'LK-FULL-LINK-186',
+        idempotency_key: 'idem_full_186',
+      },
+    ],
+    [
+      { booking_reference: 'GNY-DEP-186', status: 'pending_payment' },
+      { booking_reference: 'GNY-FULL-186', status: 'pending_payment' },
+    ]
+  );
+
+  const depRecon186 = await reconcilePaymentTransaction({
+    bookingReference: 'GNY-DEP-186',
+    operationCode: 'LK-DEP-OP-186',
+    environment: 'production',
+    supabaseClient: state186 as any,
+    env: stage2ProdEnv,
+    fetchFn: (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: [
+          {
+            codOper: 'LK-DEP-OP-186',
+            status: 1,
+            txType: 'AUTH_CAPTURE',
+            authCurrency: '840',
+            authAmount: 300.0,
+            idMerchant: '174335',
+            customParm1: 'GNY-DEP-186',
+            linkCode: 'LK-DEP-LINK-186',
+          },
+        ],
+      }),
+    })) as unknown as typeof fetch,
+  });
+
+  const fullRecon186 = await reconcilePaymentTransaction({
+    bookingReference: 'GNY-FULL-186',
+    operationCode: 'LK-FULL-OP-186',
+    environment: 'production',
+    supabaseClient: state186 as any,
+    env: stage2ProdEnv,
+    fetchFn: (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: [
+          {
+            codOper: 'LK-FULL-OP-186',
+            status: 1,
+            txType: 'AUTH_CAPTURE',
+            authCurrency: '840',
+            authAmount: 426.0,
+            idMerchant: '174335',
+            customParm1: 'GNY-FULL-186',
+            linkCode: 'LK-FULL-LINK-186',
+          },
+        ],
+      }),
+    })) as unknown as typeof fetch,
+  });
+
+  assert(
+    'Test 186 (Deposit & Full Confirmation Parity): Existing 50% deposit transitions booking to deposit_received and full day-tour transitions booking to fully_confirmed unchanged',
+    Boolean(
+      depRecon186.success === true &&
+        depRecon186.category === 'approved' &&
+        state186.getPaymentByRef('GNY-DEP-186')?.status === 'approved' &&
+        state186.getBookingByRef('GNY-DEP-186')?.status === 'deposit_received' &&
+        fullRecon186.success === true &&
+        fullRecon186.category === 'approved' &&
+        state186.getPaymentByRef('GNY-FULL-186')?.status === 'approved' &&
+        state186.getBookingByRef('GNY-FULL-186')?.status === 'fully_confirmed'
+    ),
+    'deposit->deposit_received, full->fully_confirmed',
+    `dep=(${depRecon186.category}/${state186.getBookingByRef('GNY-DEP-186')?.status}), full=(${fullRecon186.category}/${state186.getBookingByRef('GNY-FULL-186')?.status})`
+  );
+
+  // TEST 187: Partial identifier conflict & multiple distinct approved records fail safely with needs_manual_review
+  const state187 = makeGny296606MockState();
+  const partialConflictRes187 = await reconcilePaymentTransaction({
+    bookingReference: 'GNY-296606',
+    linkCode: 'LK-AHQDEMDBFJYU6FKE',
+    environment: 'production',
+    supabaseClient: state187 as any,
+    env: stage2ProdEnv,
+    fetchFn: (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: [
+          {
+            ...approvedRetryGny296606GatewayRecord,
+            linkCode: 'LK-AHQDEMDBFJYU6FKE', // matches GNY-296606 linkCode
+            customParm1: 'GNY-999999', // conflicts with GNY-296606 ref
+          },
+        ],
+      }),
+    })) as unknown as typeof fetch,
+  });
+
+  const doubleApprovedRes187 = await reconcilePaymentTransaction({
+    bookingReference: 'GNY-296606',
+    linkCode: 'LK-AHQDEMDBFJYU6FKE',
+    environment: 'production',
+    supabaseClient: state187 as any,
+    env: stage2ProdEnv,
+    fetchFn: (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: [
+          approvedRetryGny296606GatewayRecord,
+          { ...approvedRetryGny296606GatewayRecord, codOper: 'LK-RETRY-OK-296606-B', id: 14280000 },
+          declinedGny296606GatewayRecord,
+        ],
+      }),
+    })) as unknown as typeof fetch,
+  });
+
+  assert(
+    'Test 187 (Discovery Conflict & Double-Charge Guardrails): Partial identifier conflict and multiple distinct approved operations fail safely with needs_manual_review',
+    Boolean(
+      partialConflictRes187.success === false &&
+        partialConflictRes187.category === 'needs_manual_review' &&
+        doubleApprovedRes187.success === false &&
+        doubleApprovedRes187.category === 'needs_manual_review' &&
+        state187.getPaymentByRef('GNY-296606')?.status === 'pending' &&
+        state187.getBookingByRef('GNY-296606')?.status === 'pending_payment'
+    ),
+    'partialConflict=needs_manual_review, doubleApproved=needs_manual_review, booking unconfirmed',
+    `partial=${partialConflictRes187.category}, double=${doubleApprovedRes187.category}, status=${state187.getBookingByRef('GNY-296606')?.status}`
+  );
+
+  // TEST 188: Declined record fails safely on merchant/amount mismatch and sanitizes PII/HTML from gateway reason
+  const state188 = makeGny296606MockState();
+  const declinedWrongMerchant188 = await reconcilePaymentTransaction({
+    bookingReference: 'GNY-296606',
+    linkCode: 'LK-AHQDEMDBFJYU6FKE',
+    environment: 'production',
+    supabaseClient: state188 as any,
+    env: stage2ProdEnv,
+    fetchFn: (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: [{ ...declinedGny296606GatewayRecord, idMerchant: '999999' }],
+      }),
+    })) as unknown as typeof fetch,
+  });
+
+  const declinedWrongAmount188 = await reconcilePaymentTransaction({
+    bookingReference: 'GNY-296606',
+    linkCode: 'LK-AHQDEMDBFJYU6FKE',
+    environment: 'production',
+    supabaseClient: state188 as any,
+    env: stage2ProdEnv,
+    fetchFn: (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: [{ ...declinedGny296606GatewayRecord, authAmount: 69.0 }],
+      }),
+    })) as unknown as typeof fetch,
+  });
+
+  const declinedSanitized188 = await reconcilePaymentTransaction({
+    bookingReference: 'GNY-296606',
+    linkCode: 'LK-AHQDEMDBFJYU6FKE',
+    environment: 'production',
+    supabaseClient: state188 as any,
+    env: stage2ProdEnv,
+    fetchFn: (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: [
+          {
+            ...declinedGny296606GatewayRecord,
+            razon: '<b>Declined</b> for card 4111111111111111 buyer@example.com https://evil.test/x',
+          },
+        ],
+      }),
+    })) as unknown as typeof fetch,
+  });
+
+  assert(
+    'Test 188 (Decline Guardrails & Reason Sanitization): Declined merchant/amount mismatch fails with needs_manual_review and reason strips HTML/emails/URLs/digits',
+    Boolean(
+      declinedWrongMerchant188.category === 'needs_manual_review' &&
+        declinedWrongAmount188.category === 'needs_manual_review' &&
+        declinedSanitized188.category === 'declined' &&
+        declinedSanitized188.reason &&
+        !declinedSanitized188.reason.includes('411111') &&
+        !declinedSanitized188.reason.includes('buyer@example.com') &&
+        !declinedSanitized188.reason.includes('https://') &&
+        !declinedSanitized188.reason.includes('<b>')
+    ),
+    'wrongMerchant=needs_manual_review, wrongAmount=needs_manual_review, sanitized=declined without PII/HTML',
+    `merchant=${declinedWrongMerchant188.category}, amt=${declinedWrongAmount188.category}, reason=${declinedSanitized188.reason}`
+  );
+
+  // -------------------------------------------------------------
+  // TEST 189: PANAMA CITY DAY TOUR $145 + 7% TAX EXACT INTEGER-CENT ARITHMETIC (1–4 GUESTS) & CARTÍ PORT UNCHANGED
+  // -------------------------------------------------------------
+  const expectedPtyExamples = [
+    { guests: 1, subtotal: 145.00, subtotalCents: 14500, tax: 10.15, taxCents: 1015, total: 155.15, totalCents: 15515 },
+    { guests: 2, subtotal: 290.00, subtotalCents: 29000, tax: 20.30, taxCents: 2030, total: 310.30, totalCents: 31030 },
+    { guests: 3, subtotal: 435.00, subtotalCents: 43500, tax: 30.45, taxCents: 3045, total: 465.45, totalCents: 46545 },
+    { guests: 4, subtotal: 580.00, subtotalCents: 58000, tax: 40.60, taxCents: 4060, total: 620.60, totalCents: 62060 },
+  ];
+
+  const allPtyExact = expectedPtyExamples.every((ex) => {
+    const clientCalc = calculateDayTripPriceBreakdown('day-tour-panama-city', ex.guests, 0);
+    const serverCalc = calculateAuthoritativeDayTripAmount(ex.guests, 0, 'day-tour-panama-city');
+    return (
+      clientCalc.subtotal === ex.subtotal &&
+      clientCalc.subtotalInCents === ex.subtotalCents &&
+      clientCalc.taxAmount === ex.tax &&
+      clientCalc.taxInCents === ex.taxCents &&
+      clientCalc.onlineTotal === ex.total &&
+      clientCalc.onlineTotalInCents === ex.totalCents &&
+      serverCalc.valid === true &&
+      serverCalc.amount === ex.total &&
+      serverCalc.amountInCents === ex.totalCents &&
+      serverCalc.breakdown?.subtotal === ex.subtotal &&
+      serverCalc.breakdown?.subtotalInCents === ex.subtotalCents &&
+      serverCalc.breakdown?.taxPercent === 7 &&
+      serverCalc.breakdown?.taxAmount === ex.tax &&
+      serverCalc.breakdown?.taxInCents === ex.taxCents &&
+      serverCalc.breakdown?.onlineTotal === ex.total &&
+      serverCalc.breakdown?.onlineTotalInCents === ex.totalCents
+    );
+  });
+
+  const carti1To4Unchanged = [1, 2, 3, 4].every((guests) => {
+    const clientCalc = calculateDayTripPriceBreakdown('day-tour-port', guests, 0);
+    const serverCalc = calculateAuthoritativeDayTripAmount(guests, 0, 'day-tour-port');
+    return (
+      clientCalc.taxPercent === 0 &&
+      clientCalc.taxInCents === 0 &&
+      clientCalc.onlineTotal === guests * 69 &&
+      serverCalc.amount === guests * 69 &&
+      serverCalc.amountInCents === guests * 6900 &&
+      serverCalc.breakdown?.taxInCents === 0
+    );
+  });
+
+  assert(
+    'Test 189 (Panama City Day Tour $145 + 7% Tax): Exact integer-cent arithmetic matches client & server for 1–4 guests ($155.15, $310.30, $465.45, $620.60) and keeps Cartí Port at $69/pax',
+    allPtyExact && carti1To4Unchanged,
+    'PTY 1-4=[155.15,310.30,465.45,620.60] exact client/server parity; Port=$69/pax with 0 tax',
+    `allPtyExact=${allPtyExact}, cartiUnchanged=${carti1To4Unchanged}`
+  );
+
+  // -------------------------------------------------------------
+  // TEST 190: UI TAX DISPLAY + SERVER CMTN & SUPABASE AUTHORITATIVE PERSISTENCE (1–4 GUESTS)
+  // -------------------------------------------------------------
+  const dayTripStep1Html = renderToStaticMarkup(
+    React.createElement(DayTripBookingFlow, {
+      currentLang: 'en',
+      onBackToSelector: () => {},
+      initialPackageId: 'day-tour-panama-city',
+    })
+  );
+  const dayTripFlowSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/planner/DayTripBookingFlow.tsx'),
+    'utf8'
+  );
+
+  const cmtnByGuests190: Record<number, string> = {};
+  const checkoutBodyByGuests190: Record<number, any> = {};
+  const origFetch190 = global.fetch;
+  global.fetch = (async (url: any, opts: any) => {
+    if (String(url).includes('LinkDeamon.cfm')) {
+      const params = new URLSearchParams(opts?.body || '');
+      const parm1 = params.get('PARM_1') || '';
+      const guestMatch = /GNY-TAX-(\d+)/.exec(parm1);
+      if (guestMatch) {
+        cmtnByGuests190[Number(guestMatch[1])] = params.get('CMTN') || '';
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          headerStatus: { code: 200, status: 'SUCCESS' },
+          data: {
+            url: `https://secure.paguelofacil.com/checkout?code=LK-TAX-${parm1}`,
+            code: `LK-TAX-${parm1}`,
+          },
+        }),
+        text: async () => '',
+      } as any;
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({}),
+      text: async () => '',
+    } as any;
+  }) as any;
+
+  const oldEnv190 = { ...process.env };
+  Object.assign(process.env, checkoutEnv);
+
+  for (const ex of expectedPtyExamples) {
+    const res = await checkoutHandler({
+      httpMethod: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        bookingReference: `GNY-TAX-${ex.guests}`,
+        bookingType: 'day-trip',
+        dayTourPackageId: 'day-tour-panama-city',
+        customerName: 'Day Tour Guest',
+        customerEmail: `guest${ex.guests}@example.com`,
+        adults: ex.guests,
+        children: 0,
+        amount: 1.0,
+        subtotal: 1.0,
+        taxAmount: 0,
+        depositAmount: 1.0,
+        idempotencyKey: `idem_tax_190_${ex.guests}`,
+      }),
+    });
+    checkoutBodyByGuests190[ex.guests] = JSON.parse(res.body);
+  }
+
+  global.fetch = origFetch190;
+  process.env = oldEnv190;
+
+  const allCmtnsAndBreakdownsMatch190 = expectedPtyExamples.every((ex) => {
+    const b = checkoutBodyByGuests190[ex.guests];
+    return (
+      b?.success === true &&
+      cmtnByGuests190[ex.guests] === ex.total.toFixed(2) &&
+      b?.amount === ex.total &&
+      b?.amountInCents === ex.totalCents &&
+      b?.pricingBreakdown?.subtotalInCents === ex.subtotalCents &&
+      b?.pricingBreakdown?.taxInCents === ex.taxCents &&
+      b?.pricingBreakdown?.taxPercent === 7
+    );
+  });
+
+  const checkoutTsSource190 = fs.readFileSync(
+    path.resolve(process.cwd(), 'netlify/functions/payment-checkout.ts'),
+    'utf8'
+  );
+
+  assert(
+    'Test 190 (Checkout CMTN, Supabase Persistence & Pre-Checkout UI): Step 1/3/5/6 render $145 + 7% tax breakdown and checkout sends exact tax-inclusive CMTN while ignoring browser prices',
+    Boolean(
+      dayTripStep1Html.includes('$145.00') &&
+        dayTripStep1Html.includes('7% tax') &&
+        dayTripFlowSource.includes('Tax (${taxPercent}%)') &&
+        dayTripFlowSource.includes('Subtotal') &&
+        dayTripFlowSource.includes('Final Online Total:') &&
+        checkoutTsSource190.includes('expected_amount: authoritativeAmount') &&
+        checkoutTsSource190.includes('amount_in_cents: authoritativeAmountInCents') &&
+        checkoutTsSource190.includes('subtotal_in_cents:') &&
+        checkoutTsSource190.includes('tax_in_cents:') &&
+        allCmtnsAndBreakdownsMatch190
+    ),
+    'UI shows $145 + 7% tax & breakdown; CMTN=[155.15,310.30,465.45,620.60] ignoring tampered body',
+    `step1Has145=${dayTripStep1Html.includes('$145.00')}, cmtns=${JSON.stringify(cmtnByGuests190)}`
+  );
+
+  // -------------------------------------------------------------
+  // TEST 191: EXISTING & HISTORICAL BOOKING IMMUTABILITY GUARDRAIL (GNY-296606 & LEGACY $142 RECORDS)
+  // -------------------------------------------------------------
+  const stateGny296606Immutability = makeGny296606MockState();
+  const immutabilityGny296606Res = await reconcilePaymentTransaction({
+    bookingReference: 'GNY-296606',
+    linkCode: 'LK-AHQDEMDBFJYU6FKE',
+    environment: 'production',
+    supabaseClient: stateGny296606Immutability as any,
+    env: stage2ProdEnv,
+    fetchFn: (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: [
+          {
+            ...approvedRetryGny296606GatewayRecord,
+            codOper: 'LK-RETRY-IMMUTABLE-296606',
+            authAmount: 426.0,
+          },
+        ],
+      }),
+    })) as unknown as typeof fetch,
+  });
+
+  const legacy142State = createMockSupabaseState(
+    [
+      {
+        id: 'tx-legacy-142-id',
+        booking_reference: 'GNY-LEGACY-142',
+        booking_type: 'day-trip',
+        environment: 'production',
+        gateway_link_code: 'LK-LEGACY-142',
+        gateway_operation_id: null,
+        expected_amount: 142.0,
+        amount_in_cents: 14200,
+        payment_type: 'full',
+        status: 'pending',
+        currency: 'USD',
+      },
+    ],
+    [
+      {
+        booking_reference: 'GNY-LEGACY-142',
+        booking_type: 'day-trip',
+        status: 'pending_payment',
+        customer_email: 'legacy142@example.com',
+      },
+    ]
+  );
+
+  const legacyMismatchRes = await reconcilePaymentTransaction({
+    bookingReference: 'GNY-LEGACY-142',
+    linkCode: 'LK-LEGACY-142',
+    environment: 'production',
+    supabaseClient: legacy142State as any,
+    env: stage2ProdEnv,
+    fetchFn: (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: [
+          {
+            ...approvedRetryGny296606GatewayRecord,
+            codOper: 'LK-LEGACY-155',
+            authAmount: 155.15,
+            customParm1: 'GNY-LEGACY-142',
+            linkCode: 'LK-LEGACY-142',
+            urlString: 'https://gunayalapanama.com/checkout/complete?bookingReference=GNY-LEGACY-142',
+          },
+        ],
+      }),
+    })) as unknown as typeof fetch,
+  });
+
+  const legacyExactMatchRes = await reconcilePaymentTransaction({
+    bookingReference: 'GNY-LEGACY-142',
+    linkCode: 'LK-LEGACY-142',
+    environment: 'production',
+    supabaseClient: legacy142State as any,
+    env: stage2ProdEnv,
+    fetchFn: (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: [
+          {
+            ...approvedRetryGny296606GatewayRecord,
+            codOper: 'LK-LEGACY-OK-142',
+            authAmount: 142.0,
+            customParm1: 'GNY-LEGACY-142',
+            linkCode: 'LK-LEGACY-142',
+            urlString: 'https://gunayalapanama.com/checkout/complete?bookingReference=GNY-LEGACY-142',
+          },
+        ],
+      }),
+    })) as unknown as typeof fetch,
+  });
+
+  const depositCalcCheck = calculate50PercentDepositCents(42600);
+
+  assert(
+    'Test 191 (Existing & Historical Immutability): GNY-296606 ($426) and legacy $142 bookings reconcile strictly against stored expected_amount and overnight deposits stay unchanged',
+    Boolean(
+      immutabilityGny296606Res.category === 'approved' &&
+        immutabilityGny296606Res.amountPaid === 426 &&
+        legacyMismatchRes.success === false &&
+        (legacyMismatchRes.category === 'validation_rejection' ||
+          legacyMismatchRes.category === 'needs_manual_review') &&
+        legacyExactMatchRes.category === 'approved' &&
+        legacyExactMatchRes.amountPaid === 142 &&
+        depositCalcCheck.approvedTotalCents === 42600 &&
+        depositCalcCheck.depositCents === 21300
+    ),
+    'GNY-296606 approves at $426; legacy $142 rejects $155.15 and approves $142; 50% deposit=21300c',
+    `296606=${immutabilityGny296606Res.category}/${immutabilityGny296606Res.amountPaid}, legacyMismatch=${legacyMismatchRes.category}, legacyExact=${legacyExactMatchRes.category}/${legacyExactMatchRes.amountPaid}`
   );
 
   console.log('----------------------------------------------------');

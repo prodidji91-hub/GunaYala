@@ -30,6 +30,29 @@ export const Navbar: React.FC<NavbarProps> = ({
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
+  const currentPath =
+    typeof window !== 'undefined' ? window.location.pathname.toLowerCase() : '/';
+  const isDayTripsActive = currentPath.includes('/san-blas-day-trips');
+  const isOvernightActive = currentPath.includes('/san-blas-overnight-stays');
+  const isSailingActive = currentPath.includes('/san-blas-sailing');
+
+  const dayTripsUrl = currentLang === 'es' ? '/es/san-blas-day-trips' : '/san-blas-day-trips';
+  const overnightUrl = currentLang === 'es' ? '/es/san-blas-overnight-stays' : '/san-blas-overnight-stays';
+  const sailingUrl = currentLang === 'es' ? '/es/san-blas-sailing' : '/san-blas-sailing';
+
+  const handleCategoryRoute = (e: React.MouseEvent<HTMLAnchorElement>, url: string) => {
+    e.preventDefault();
+    setMobileMenuOpen(false);
+    if (typeof window !== 'undefined') {
+      const samePath = window.location.pathname === url;
+      window.history.pushState({}, '', url);
+      window.dispatchEvent(new Event('popstate'));
+      if (!samePath) {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    }
+  };
+
   const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, targetId: string) => {
     e.preventDefault();
     setMobileMenuOpen(false);
@@ -40,7 +63,6 @@ export const Navbar: React.FC<NavbarProps> = ({
       const homeUrl = currentLang === 'es' ? `/?lang=es#${targetId}` : `/#${targetId}`;
       window.history.pushState({}, '', homeUrl);
       window.dispatchEvent(new Event('popstate'));
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
@@ -68,10 +90,14 @@ export const Navbar: React.FC<NavbarProps> = ({
           onClick={(e) => {
             e.preventDefault();
             if (typeof window !== 'undefined') {
-              const homeUrl = currentLang === 'es' ? '/?lang=es' : '/';
-              window.history.pushState({}, '', homeUrl);
-              window.dispatchEvent(new Event('popstate'));
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              if (document.getElementById('hero')) {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              } else {
+                const homeUrl = currentLang === 'es' ? '/?lang=es' : '/';
+                window.history.pushState({}, '', homeUrl);
+                window.dispatchEvent(new Event('popstate'));
+                window.scrollTo({ top: 0, behavior: 'auto' });
+              }
             }
           }}
           className="group block focus:outline-none transition-transform duration-300 active:scale-98 cursor-pointer"
@@ -86,28 +112,32 @@ export const Navbar: React.FC<NavbarProps> = ({
         </a>
 
         {/* Sub-Navigation Directly Beneath Brand Wordmark (Desktop) */}
-        {/* EXPERIENCES · DISCOVER · ISLANDS · OUR STORY · REVIEWS */}
+        {/* DAY TOURS · OVERNIGHT · ISLANDS · DISCOVER · OUR STORY · REVIEWS */}
         <nav
-          className="hidden md:flex items-center justify-center gap-2.5 sm:gap-3 lg:gap-3.5 mt-0.5 text-[10px] lg:text-[10.5px] uppercase font-sans font-medium tracking-[0.20em] text-[#F6F2E9]/85 whitespace-nowrap leading-none"
-          style={{ letterSpacing: '0.20em' }}
+          className="hidden md:flex items-center justify-center gap-2 lg:gap-3 mt-0.5 text-[9.5px] lg:text-[10.5px] uppercase font-sans font-medium tracking-[0.18em] text-[#F6F2E9]/85 whitespace-nowrap leading-none"
+          style={{ letterSpacing: '0.18em' }}
         >
           <a
-            href="#experiences"
-            onClick={(e) => handleNavClick(e, 'experiences')}
-            className="hover:text-white text-[#F6F2E9]/85 hover:text-[#D6BA80] transition-colors duration-200"
+            href={dayTripsUrl}
+            onClick={(e) => handleCategoryRoute(e, dayTripsUrl)}
+            className={`transition-colors duration-200 ${
+              isDayTripsActive ? 'text-[#D6BA80] font-semibold' : 'text-[#F6F2E9]/85 hover:text-[#D6BA80]'
+            }`}
           >
-            {t.nav.experiences}
+            {currentLang === 'es' ? 'Pasadías' : 'Day Tours'}
           </a>
           <span className="text-[#D6BA80]/40 text-[8px] select-none" aria-hidden="true">
             ·
           </span>
 
           <a
-            href="#welcome"
-            onClick={(e) => handleNavClick(e, 'welcome')}
-            className="hover:text-white text-[#F6F2E9]/85 hover:text-[#D6BA80] transition-colors duration-200"
+            href={overnightUrl}
+            onClick={(e) => handleCategoryRoute(e, overnightUrl)}
+            className={`transition-colors duration-200 ${
+              isOvernightActive ? 'text-[#D6BA80] font-semibold' : 'text-[#F6F2E9]/85 hover:text-[#D6BA80]'
+            }`}
           >
-            {t.nav.discover}
+            {currentLang === 'es' ? 'Estadías' : 'Overnight'}
           </a>
           <span className="text-[#D6BA80]/40 text-[8px] select-none" aria-hidden="true">
             ·
@@ -116,7 +146,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <a
             href="#islands"
             onClick={(e) => handleNavClick(e, 'islands')}
-            className="hover:text-white text-[#F6F2E9]/85 hover:text-[#D6BA80] transition-colors duration-200"
+            className="text-[#F6F2E9]/85 hover:text-[#D6BA80] transition-colors duration-200"
           >
             {t.nav.islands}
           </a>
@@ -125,9 +155,20 @@ export const Navbar: React.FC<NavbarProps> = ({
           </span>
 
           <a
+            href="#welcome"
+            onClick={(e) => handleNavClick(e, 'welcome')}
+            className="text-[#F6F2E9]/85 hover:text-[#D6BA80] transition-colors duration-200"
+          >
+            {t.nav.discover}
+          </a>
+          <span className="text-[#D6BA80]/40 text-[8px] select-none" aria-hidden="true">
+            ·
+          </span>
+
+          <a
             href="#heritage"
             onClick={(e) => handleNavClick(e, 'heritage')}
-            className="hover:text-white text-[#F6F2E9]/85 hover:text-[#D6BA80] transition-colors duration-200"
+            className="text-[#F6F2E9]/85 hover:text-[#D6BA80] transition-colors duration-200"
           >
             {t.nav.ourStory}
           </a>
@@ -138,7 +179,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <a
             href="#reviews"
             onClick={(e) => handleNavClick(e, 'reviews')}
-            className="hover:text-white text-[#F6F2E9]/85 hover:text-[#D6BA80] transition-colors duration-200"
+            className="text-[#F6F2E9]/85 hover:text-[#D6BA80] transition-colors duration-200"
           >
             {t.nav.reviews}
           </a>
@@ -160,10 +201,19 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Authentic Guna Yala Golden Brand Logo (logo1-transparent.png, Clean Transparent Sticker) */}
         <a
-          href="#hero"
+          href={currentLang === 'es' ? '/?lang=es' : '/'}
           onClick={(e) => {
             e.preventDefault();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            if (typeof window !== 'undefined') {
+              if (document.getElementById('hero')) {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              } else {
+                const homeUrl = currentLang === 'es' ? '/?lang=es' : '/';
+                window.history.pushState({}, '', homeUrl);
+                window.dispatchEvent(new Event('popstate'));
+                window.scrollTo({ top: 0, behavior: 'auto' });
+              }
+            }
           }}
           className="group block focus:outline-none transition-all duration-300"
           aria-label="Guna Yala Official Brand Mark"
@@ -235,18 +285,44 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           <nav className="flex flex-col space-y-2.5 text-center text-xs font-medium tracking-[0.2em] uppercase text-[#F6F2E9]/90 font-sans">
             <a
+              href={dayTripsUrl}
+              onClick={(e) => handleCategoryRoute(e, dayTripsUrl)}
+              className={`py-1.5 rounded-xl transition-colors ${
+                isDayTripsActive
+                  ? 'bg-[#C8AC75]/20 text-[#C8AC75] font-semibold'
+                  : 'hover:text-[#C8AC75]'
+              }`}
+            >
+              {currentLang === 'es' ? 'Pasadías en San Blas' : 'San Blas Day Tours'}
+            </a>
+            <a
+              href={overnightUrl}
+              onClick={(e) => handleCategoryRoute(e, overnightUrl)}
+              className={`py-1.5 rounded-xl transition-colors ${
+                isOvernightActive
+                  ? 'bg-[#C8AC75]/20 text-[#C8AC75] font-semibold'
+                  : 'hover:text-[#C8AC75]'
+              }`}
+            >
+              {currentLang === 'es' ? 'Estadías en Islas' : 'Overnight Island Stays'}
+            </a>
+            <a
+              href={sailingUrl}
+              onClick={(e) => handleCategoryRoute(e, sailingUrl)}
+              className={`py-1.5 rounded-xl transition-colors ${
+                isSailingActive
+                  ? 'bg-[#C8AC75]/20 text-[#C8AC75] font-semibold'
+                  : 'hover:text-[#C8AC75]'
+              }`}
+            >
+              {currentLang === 'es' ? 'Veleros y Privados' : 'Sailing & Private'}
+            </a>
+            <a
               href="#experiences"
               onClick={(e) => handleNavClick(e, 'experiences')}
               className="py-1 hover:text-[#C8AC75] transition-colors"
             >
               {t.nav.experiences}
-            </a>
-            <a
-              href="#welcome"
-              onClick={(e) => handleNavClick(e, 'welcome')}
-              className="py-1 hover:text-[#C8AC75] transition-colors"
-            >
-              {t.nav.discover}
             </a>
             <a
               href="#islands"

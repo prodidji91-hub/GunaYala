@@ -7,9 +7,11 @@ import { QuotationList } from './QuotationList';
 import { QuotationEditor } from './QuotationEditor';
 import { CustomerQuotationPreview } from './CustomerQuotationPreview';
 import { ManagePackageDescriptions } from './ManagePackageDescriptions';
+import { SeasonalPricingManager } from './SeasonalPricingManager';
+import { BookingRulesManager } from './BookingRulesManager';
 import { CrmDashboard } from './CrmDashboard';
 import { PaymentManagementPanel } from './PaymentManagementPanel';
-import { Loader2 } from 'lucide-react';
+import { Loader2, AlertTriangle } from 'lucide-react';
 
 interface AdminDashboardProps {
   onBackToWebsite: () => void;
@@ -25,8 +27,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToWebsite 
   const [apiError, setApiError] = useState<string | null>(null);
   const [depositFocusQuotationId, setDepositFocusQuotationId] = useState<string | null>(null);
 
+  const [hasUnsavedSeasonalChanges, setHasUnsavedSeasonalChanges] = useState<boolean>(false);
+  const [pendingNavAction, setPendingNavAction] = useState<'list' | 'website' | null>(null);
+
   // Initialize view and selected quotation from persistent draft / storage state if available
-  const [activeView, setActiveView] = useState<'list' | 'editor' | 'preview' | 'descriptions' | 'crm' | 'payments'>(() => {
+  const [activeView, setActiveView] = useState<'list' | 'editor' | 'preview' | 'descriptions' | 'crm' | 'payments' | 'seasonal-pricing' | 'booking-rules'>(() => {
     try {
       if (typeof window !== 'undefined') {
         const search = window.location.search;
@@ -35,7 +40,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToWebsite 
         }
         const hasDraft = !!localStorage.getItem(DRAFT_KEY);
         const savedView = sessionStorage.getItem(VIEW_KEY) || localStorage.getItem(VIEW_KEY);
-        if (hasDraft || savedView === 'editor' || savedView === 'preview' || savedView === 'descriptions' || savedView === 'crm' || savedView === 'payments') {
+        if (hasDraft || savedView === 'editor' || savedView === 'preview' || savedView === 'descriptions' || savedView === 'crm' || savedView === 'payments' || savedView === 'seasonal-pricing' || savedView === 'booking-rules') {
           return (savedView as any) || 'editor';
         }
       }
@@ -58,7 +63,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToWebsite 
     return null;
   });
 
-  const setViewState = (view: 'list' | 'editor' | 'preview' | 'descriptions' | 'crm' | 'payments', quote?: Quotation | null) => {
+  const setViewState = (view: 'list' | 'editor' | 'preview' | 'descriptions' | 'crm' | 'payments' | 'seasonal-pricing' | 'booking-rules', quote?: Quotation | null) => {
+    if (view !== 'seasonal-pricing') {
+      setHasUnsavedSeasonalChanges(false);
+    }
     setActiveView(view);
     try {
       if (typeof window !== 'undefined') {
@@ -311,11 +319,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToWebsite 
     <div className="min-h-screen bg-[#faf8f5] text-[#1c242c] flex flex-col font-sans">
       {/* Top Header & Notice Banner */}
       <AdminHeader
-        onBackToWebsite={onBackToWebsite}
+        onBackToWebsite={() => {
+          if (activeView === 'seasonal-pricing' && hasUnsavedSeasonalChanges) {
+            setPendingNavAction('website');
+            return;
+          }
+          onBackToWebsite();
+        }}
         onResetData={handleResetData}
         activeView={activeView}
         quotationRef={selectedQuotation?.reference}
         onNavigateList={() => {
+          if (activeView === 'seasonal-pricing' && hasUnsavedSeasonalChanges) {
+            setPendingNavAction('list');
+            return;
+          }
           clearDraftState();
           setApiError(null);
           setSelectedQuotation(null);
@@ -357,9 +375,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToWebsite 
                 onDelete={handleDelete}
                 onPreview={handlePreview}
                 onManageDescriptions={() => setViewState('descriptions', null)}
+                onManageSeasonalPricing={() => setViewState('seasonal-pricing', null)}
+                onManageBookingRules={() => setViewState('booking-rules', null)}
                 onManageCrm={() => setViewState('crm', null)}
                 onManagePayments={() => handleOpenDepositPayment()}
                 onOpenDepositPayment={(quote) => handleOpenDepositPayment(quote)}
+              />
+            )}
+
+            {activeView === 'seasonal-pricing' && (
+              <SeasonalPricingManager
+                onBackToList={() => setViewState('list', null)}
+                onDirtyChange={setHasUnsavedSeasonalChanges}
+              />
+            )}
+
+            {activeView === 'booking-rules' && (
+              <BookingRulesManager
+                onBackToList={() => setViewState('list', null)}
               />
             )}
 
@@ -440,6 +473,56 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToWebsite 
           </>
         )}
       </main>
+
+      {pendingNavAction && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-xl max-w-md w-full p-6 border border-[#e5dec9] shadow-xl space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 text-amber-700" />
+              </div>
+              <h3 className="text-base font-serif font-semibold text-[#0e3b2f]">
+                Discard Unsaved Seasonal Pricing Changes?
+              </h3>
+            </div>
+            <p className="text-xs text-[#334155] leading-relaxed">
+              You have unsaved pricing or high-season period changes. Navigating away now will discard your draft edits.
+            </p>
+            <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#f0eae0]">
+              <button
+                type="button"
+                onClick={() => setPendingNavAction(null)}
+                className="px-4 py-2 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg transition-colors"
+              >
+                Keep Editing
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const action = pendingNavAction;
+                  setPendingNavAction(null);
+                  setHasUnsavedSeasonalChanges(false);
+                  if (action === 'website') {
+                    onBackToWebsite();
+                  } else {
+                    clearDraftState();
+                    setApiError(null);
+                    setSelectedQuotation(null);
+                    setViewState('list', null);
+                  }
+                }}
+                className="px-4 py-2 text-xs font-semibold bg-amber-700 hover:bg-amber-800 text-white rounded-lg transition-colors"
+              >
+                Discard & Leave
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

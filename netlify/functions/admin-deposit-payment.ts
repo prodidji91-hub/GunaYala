@@ -936,7 +936,11 @@ export async function executeAdminDepositPaymentAction(
   };
 }
 
-export const handler = async (event: NetlifyEvent) => {
+export const handler = async (
+  event: NetlifyEvent,
+  _context?: unknown,
+  deps?: AdminDepositDependencies
+) => {
   const headers = getSafeResponseHeaders();
 
   if (event.httpMethod === 'OPTIONS') {
@@ -963,7 +967,7 @@ export const handler = async (event: NetlifyEvent) => {
   }
 
   const authHeader = event.headers['authorization'] || event.headers['Authorization'] || null;
-  const result = await executeAdminDepositPaymentAction(authHeader, body);
+  const result = await executeAdminDepositPaymentAction(authHeader, body, deps);
 
   return {
     statusCode: result.statusCode,

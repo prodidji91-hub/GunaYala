@@ -144,7 +144,7 @@ export const ExperienceMatcher: React.FC<ExperienceMatcherProps> = ({
   }[currentLang];
 
   return (
-    <section id="finder" className="py-12 sm:py-16 bg-[#FAF8F2] border-b border-[#E2D2BB] scroll-mt-20 text-[#173D36]">
+    <section id="finder" className="py-12 sm:py-16 bg-[#FAF8F2] border-b border-[#E2D2BB] scroll-mt-24 sm:scroll-mt-28 text-[#173D36]">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Luxury Travel Concierge Panel */}

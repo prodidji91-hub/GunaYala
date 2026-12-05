@@ -258,7 +258,7 @@ export const WhyUs: React.FC<WhyUsProps> = ({ currentLang }) => {
     <section
       ref={sectionRef}
       id="discover"
-      className="py-16 sm:py-20 lg:py-22 bg-[#FAF8F2] text-[#173D36] relative overflow-hidden scroll-mt-20 selection:bg-[#E2D2BB] selection:text-[#173D36]"
+      className="py-16 sm:py-20 lg:py-22 bg-[#FAF8F2] text-[#173D36] relative overflow-hidden scroll-mt-24 sm:scroll-mt-28 selection:bg-[#E2D2BB] selection:text-[#173D36]"
     >
       {/* Luminous Background Layer with Parallax & Tropical Sunlight Vignette */}
       <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">

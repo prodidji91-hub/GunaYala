@@ -23,7 +23,13 @@ export const Footer: React.FC<FooterProps> = ({
   const handleScrollTo = (e: React.MouseEvent<HTMLAnchorElement>, id: string) => {
     e.preventDefault();
     const el = document.getElementById(id);
-    if (el) el.scrollIntoView({ behavior: 'smooth' });
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth' });
+    } else if (typeof window !== 'undefined') {
+      const homeUrl = currentLang === 'es' ? `/?lang=es#${id}` : `/#${id}`;
+      window.history.pushState({}, '', homeUrl);
+      window.dispatchEvent(new Event('popstate'));
+    }
   };
 
   return (
@@ -82,7 +88,7 @@ export const Footer: React.FC<FooterProps> = ({
                     const url = currentLang === 'es' ? '/es/san-blas-day-trips' : '/san-blas-day-trips';
                     window.history.pushState({}, '', url);
                     window.dispatchEvent(new Event('popstate'));
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    window.scrollTo({ top: 0, behavior: 'auto' });
                   }}
                   className="hover:text-white transition-colors"
                 >
@@ -97,7 +103,7 @@ export const Footer: React.FC<FooterProps> = ({
                     const url = currentLang === 'es' ? '/es/san-blas-overnight-stays' : '/san-blas-overnight-stays';
                     window.history.pushState({}, '', url);
                     window.dispatchEvent(new Event('popstate'));
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    window.scrollTo({ top: 0, behavior: 'auto' });
                   }}
                   className="hover:text-white transition-colors"
                 >
@@ -121,7 +127,7 @@ export const Footer: React.FC<FooterProps> = ({
                     const url = currentLang === 'es' ? '/es/san-blas-sailing' : '/san-blas-sailing';
                     window.history.pushState({}, '', url);
                     window.dispatchEvent(new Event('popstate'));
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    window.scrollTo({ top: 0, behavior: 'auto' });
                   }}
                   className="hover:text-white transition-colors"
                 >

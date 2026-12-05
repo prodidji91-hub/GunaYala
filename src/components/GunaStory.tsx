@@ -15,7 +15,7 @@ export const GunaStory: React.FC<GunaStoryProps> = ({ currentLang }) => {
   const t = TRANSLATIONS[currentLang];
 
   return (
-    <section id="heritage" className="py-24 sm:py-32 bg-[#FAF8F2] border-b border-[#E2D2BB] scroll-mt-20 text-[#173D36]">
+    <section id="heritage" className="py-24 sm:py-32 bg-[#FAF8F2] border-b border-[#E2D2BB] scroll-mt-24 sm:scroll-mt-28 text-[#173D36]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">

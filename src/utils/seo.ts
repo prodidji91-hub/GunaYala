@@ -262,13 +262,11 @@ export function getLandingSchemaJsonLd(route: 'landing-day-trips' | 'landing-ove
   };
 }
 
-/**
- * Dynamically updates document metadata, OpenGraph, Twitter, canonical, and hreflang links.
- */
-export function updateSeoMetadata(route: SeoRoute, lang: Language): void {
+export function applySeoConfig(
+  config: SeoConfig,
+  schemaJsonLd?: object | null
+): void {
   if (typeof document === 'undefined') return;
-
-  const config = SEO_CONTENT[route]?.[lang] || SEO_CONTENT.home[lang];
 
   // 1. Title
   document.title = config.title;
@@ -306,9 +304,8 @@ export function updateSeoMetadata(route: SeoRoute, lang: Language): void {
   setAlternateLink('es', config.hreflangEs);
   setAlternateLink('x-default', config.hreflangXDefault);
 
-  // 8. Inject dynamic Schema.org JSON-LD if landing route
-  if (route === 'landing-day-trips' || route === 'landing-overnight-stays' || route === 'landing-sailing') {
-    const schema = getLandingSchemaJsonLd(route, lang);
+  // 8. Inject dynamic Schema.org JSON-LD when provided
+  if (schemaJsonLd) {
     let schemaScript = document.getElementById('dynamic-landing-schema') as HTMLScriptElement | null;
     if (!schemaScript) {
       schemaScript = document.createElement('script');
@@ -316,13 +313,28 @@ export function updateSeoMetadata(route: SeoRoute, lang: Language): void {
       schemaScript.type = 'application/ld+json';
       document.head.appendChild(schemaScript);
     }
-    schemaScript.textContent = JSON.stringify(schema);
+    schemaScript.textContent = JSON.stringify(schemaJsonLd);
   } else {
     const existing = document.getElementById('dynamic-landing-schema');
     if (existing) {
       existing.remove();
     }
   }
+}
+
+/**
+ * Dynamically updates document metadata, OpenGraph, Twitter, canonical, and hreflang links.
+ */
+export function updateSeoMetadata(route: SeoRoute, lang: Language): void {
+  if (typeof document === 'undefined') return;
+
+  const config = SEO_CONTENT[route]?.[lang] || SEO_CONTENT.home[lang];
+  const schema =
+    route === 'landing-day-trips' || route === 'landing-overnight-stays' || route === 'landing-sailing'
+      ? getLandingSchemaJsonLd(route, lang)
+      : null;
+
+  applySeoConfig(config, schema);
 }
 
 function setMetaTag(attrType: 'name' | 'property', attrValue: string, content: string): void {

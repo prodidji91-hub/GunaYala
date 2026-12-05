@@ -142,6 +142,10 @@
 | **Inquiry Management** | `DONE` | Lead tracking and quote creation active. |
 | **Quote Revisions & Alternatives** | `DONE` | Intact. |
 | **Cloud Database Synchronization** | `DONE` | Supabase cloud table sync active. |
+| **Booking Settings Administration (Phase 3.2C.3)** | `DONE` | Complete administrative interface (`BookingRulesManager.tsx`) for Petra co-existing with Seasonal Pricing. |
+| **Pre-Integration Security & SQL Hardening (Phase 3.2D.1A)** | `DONE` | Server-authoritative feature flag precedence, fail-closed planner & public pricing sync, targeted SQL RPC upserts/clear guards, in-UI admin modals, price-neutral Panama City SEO/prerender, and Section G PagueloFacil protection preserved. Feature flags remain `false` pending live DB provisioning. |
+| **Final SQL Migration Corrections (Phase 3.2D.2A)** | `DONE` | Revoked direct admin table writes (SELECT-only RLS + `service_role` RPCs), added explicit deletion IDs (`deletedPeriodIds`/`deletedSettingIds`/`deletedBlackoutIds`/`deletedDateLimitIds`), locked Panama City 7% ITBMS & Cartí Port $69/0%, enforced `BEGIN`/`COMMIT` rerun safety & unique order (`20261202` -> `20261203`), removed `payment_transactions` `ALTER`, and hardened blackout overlap SQL. Pending live Supabase review & execution. |
+| **Client Requirements & Password Safety (Phase 3.2D.2B)** | `DONE` | Confirmed 17:00 Panama day tour cutoff, 1-day overnight advance notice, Guna Yala entrance fees ($22 foreign visitor / $7 citizen & resident 10+ paid locally in cash), post-payment individual passenger info requirement (Full name, Nationality, Passport, DOB) documented for Business Suite, and database password safety audit confirmed zero direct connection strings/passwords in source code (Supabase URL + API keys exclusively). |
 | **Terms and Conditions** | `DONE` | Integrated in PDF and admin quote forms. |
 
 ---
@@ -155,3 +159,29 @@
 5. **Island-Specific Meal Times**: Confirm meal schedules per island.
 6. **Mola Workshop Pricing**: Approve $40 USD/person rate for Nurdub cultural workshop.
 7. **Missing Photography Approval**: Provide high-res photography for Chichime Chico, Guasirdub, and Yansailadub to replace preview placeholders.
+
+---
+
+## G. PERMANENT PROJECT REQUIREMENT — PAGUELOFACIL PAYMENT PROTECTION
+
+The existing PagueloFacil payment integration is **business-critical infrastructure** and must remain protected across all current and future development phases:
+
+- **Preserve existing merchant credentials.**
+- **Preserve payment endpoints and webhook security.**
+- **Preserve payment reconciliation.**
+- **Preserve overnight 50% deposit functionality.**
+- **Preserve previously generated payment links.**
+- **Preserve historical transaction amounts.**
+- **Preserve duplicate payment protection.**
+- **Preserve payment confirmation emails.**
+- **Validate all booking price changes independently on the server.**
+- **Run all existing payment regression tests after every development phase.**
+- **Report any payment-related files modified.**
+- **Stop and report any payment regression before continuing.**
+
+### Strict Operational Guardrails
+- **Do not initiate real payments.**
+- **Do not modify production payment credentials.**
+- **Do not deploy without explicit authorization.**
+- **Do not rewrite, refactor, or modify the existing payment system unless explicitly authorized.**
+

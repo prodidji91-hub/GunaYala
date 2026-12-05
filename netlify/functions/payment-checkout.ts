@@ -4,6 +4,17 @@ import {
   calculateAuthoritativeDayTripAmount,
   PagueloFacilGatewayAdapter,
 } from './paymentGateway.js';
+import { isValidCalendarDate, getPanamaTodayISO } from './booking-request.js';
+import {
+  isServerPersistentSeasonalPricingEnabled,
+  loadAuthoritativeSeasonalPricingConfig,
+  verifyPublishedPricingVersion,
+} from '../../src/services/seasonalPricingService.js';
+import {
+  isServerPersistentBookingRulesEnabled,
+  loadAuthoritativeBookingRulesConfig,
+  validateNewBookingAgainstRules,
+} from '../../src/services/bookingRulesService.js';
 
 interface CheckoutRequestBody {
   bookingReference?: string;
@@ -21,6 +32,8 @@ interface CheckoutRequestBody {
   customerLanguage?: 'en' | 'es';
   quotationId?: string;
   depositAmount?: number;
+  submittedOnlineTotalCents?: number;
+  pricingConfigVersion?: string;
   paymentType?: 'deposit' | 'full' | 'balance';
   idempotencyKey: string;
 }
@@ -31,7 +44,17 @@ interface NetlifyEvent {
   headers: Record<string, string | undefined>;
 }
 
-export const handler = async (event: NetlifyEvent) => {
+export interface PaymentCheckoutDependencies {
+  seasonalSupabaseClient?: any;
+  bookingRulesSupabaseClient?: any;
+  envOverride?: Record<string, string | undefined>;
+  now?: Date;
+}
+
+export const handler = async (
+  event: NetlifyEvent,
+  deps: PaymentCheckoutDependencies = {}
+) => {
   if (event.httpMethod === 'OPTIONS') {
     return {
       statusCode: 200,
@@ -126,9 +149,146 @@ export const handler = async (event: NetlifyEvent) => {
       }),
     };
   } else if (bookingType === 'day-trip') {
-    // Day tours calculate server-authoritative pricing in integer cents (never trust client amount)
+    // Day tours calculate server-authoritative seasonal pricing in integer cents (never trust client amount)
     const requestedPkg = body.dayTourPackageId;
-    const pricing = calculateAuthoritativeDayTripAmount(adults, children, requestedPkg);
+    const travelDateISO =
+      typeof body.targetDate === 'string' && body.targetDate.trim()
+        ? body.targetDate.trim()
+        : undefined;
+
+    if (travelDateISO) {
+      if (!isValidCalendarDate(travelDateISO)) {
+        return {
+          statusCode: 400,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            success: false,
+            error: 'Invalid travel date format. Expected YYYY-MM-DD.',
+          }),
+        };
+      }
+      const panamaToday = getPanamaTodayISO();
+      if (travelDateISO <= panamaToday) {
+        return {
+          statusCode: 400,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            success: false,
+            error:
+              'Selected travel date must be a future date in Panama time (same-day 5:00 AM tours cannot be booked online).',
+          }),
+        };
+      }
+    }
+
+    // Load authoritative seasonal pricing config (static Phase 3.1 when disabled, strict DB when persistent is enabled)
+    const envOverride = deps.envOverride;
+
+    // Isolated pre-checkout Booking Rules Guard (new day-trip checkouts ONLY; preserves PagueloFacil adapter, deposits, and historical links)
+    let bookingRulesSupabaseClient = deps.bookingRulesSupabaseClient || deps.seasonalSupabaseClient;
+    if (isServerPersistentBookingRulesEnabled(envOverride) && !bookingRulesSupabaseClient) {
+      const brUrl = (envOverride?.SUPABASE_URL ?? process.env.SUPABASE_URL ?? '').trim();
+      const brKey = (envOverride?.SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY ?? '').trim();
+      if (brUrl && brKey) {
+        bookingRulesSupabaseClient = createClient(brUrl, brKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
+      }
+    }
+
+    const loadedBookingRules = await loadAuthoritativeBookingRulesConfig({
+      forceRefresh: true,
+      authority: 'server',
+      envOverride,
+      supabaseClient: bookingRulesSupabaseClient,
+    });
+
+    if (!loadedBookingRules.ok) {
+      const lang = body.customerLanguage === 'es' ? 'es' : 'en';
+      return {
+        statusCode: 503,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          success: false,
+          bookingRulesUnavailable: true,
+          errorCode: loadedBookingRules.errorCode,
+          error: loadedBookingRules.userMessage[lang],
+          userMessage: loadedBookingRules.userMessage,
+        }),
+      };
+    }
+
+    const bookingRuleCheck = validateNewBookingAgainstRules({
+      config: loadedBookingRules.config,
+      bookingType: 'day-trip',
+      packageId: requestedPkg,
+      targetDate: travelDateISO || '',
+      adults,
+      children,
+      now: deps.now,
+    });
+
+    if (!bookingRuleCheck.valid) {
+      const lang = body.customerLanguage === 'es' ? 'es' : 'en';
+      return {
+        statusCode: bookingRuleCheck.statusCode || 400,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          success: false,
+          bookingRuleViolation: true,
+          errorCode: bookingRuleCheck.errorCode,
+          error: bookingRuleCheck.error?.[lang] || bookingRuleCheck.error?.en,
+          userMessage: bookingRuleCheck.error,
+          appliedMaxPassengers: bookingRuleCheck.appliedMaxPassengers,
+        }),
+      };
+    }
+
+    let seasonalSupabaseClient = deps.seasonalSupabaseClient;
+    if (isServerPersistentSeasonalPricingEnabled(envOverride) && !seasonalSupabaseClient) {
+      const sUrl = (envOverride?.SUPABASE_URL ?? process.env.SUPABASE_URL ?? '').trim();
+      const sKey = (envOverride?.SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY ?? '').trim();
+      if (sUrl && sKey) {
+        seasonalSupabaseClient = createClient(sUrl, sKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
+      }
+    }
+
+    const loadedSeasonalPricing = await loadAuthoritativeSeasonalPricingConfig({
+      forceRefresh: true,
+      authority: 'server',
+      envOverride,
+      supabaseClient: seasonalSupabaseClient,
+    });
+
+    if (!loadedSeasonalPricing.ok) {
+      return {
+        statusCode: 503,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          success: false,
+          pricingUnavailable: true,
+          errorCode: loadedSeasonalPricing.errorCode,
+          error: loadedSeasonalPricing.userMessage.en,
+          userMessage: loadedSeasonalPricing.userMessage,
+        }),
+      };
+    }
+
+    const versionCheck = verifyPublishedPricingVersion(
+      body.pricingConfigVersion,
+      loadedSeasonalPricing.config
+    );
+
+    const pricing = calculateAuthoritativeDayTripAmount(
+      adults,
+      children,
+      requestedPkg,
+      undefined,
+      travelDateISO,
+      loadedSeasonalPricing.config
+    );
     if (!pricing.valid || !pricing.isApproved) {
       // Safe mode: When pricing is not yet approved by Petra, automatic checkout is disabled
       return {
@@ -145,6 +305,30 @@ export const handler = async (event: NetlifyEvent) => {
         }),
       };
     }
+
+    if (
+      versionCheck.isStale ||
+      (body.submittedOnlineTotalCents !== undefined &&
+        body.submittedOnlineTotalCents !== null &&
+        Number(body.submittedOnlineTotalCents) !== pricing.amountInCents)
+    ) {
+      return {
+        statusCode: 409,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          success: false,
+          priceMismatch: true,
+          stalePricing: versionCheck.isStale,
+          expectedPricingConfigVersion: versionCheck.expectedVersion,
+          error:
+            'The seasonal rate or total for your selected travel date has updated. Please review the updated total before continuing to payment.',
+          amount: pricing.amount,
+          amountInCents: pricing.amountInCents,
+          pricingBreakdown: pricing.breakdown,
+        }),
+      };
+    }
+
     authoritativeAmount = pricing.amount;
     authoritativeAmountInCents = pricing.amountInCents;
     pricingBreakdown = pricing.breakdown;
@@ -259,6 +443,10 @@ export const handler = async (event: NetlifyEvent) => {
           const testSpecialNotes = isAdminAuthorized
             ? `[TEST / ADMIN SANDBOX CHECKOUT] ${(body.specialNotes || '').trim()}`.trim()
             : (body.specialNotes || '').trim();
+          const canonicalDayTourExperienceId =
+            body.dayTourPackageId === 'day-tour-panama-city' || body.dayTourPackageId === 'day-tour-port'
+              ? body.dayTourPackageId
+              : null;
 
           await supabase
             .from('booking_requests')
@@ -269,6 +457,7 @@ export const handler = async (event: NetlifyEvent) => {
                 customer_name: customerName,
                 customer_email: customerEmail,
                 customer_phone: body.customerPhone || '',
+                experience_id: canonicalDayTourExperienceId,
                 experience_title: pricingBreakdown?.packageName || 'San Blas Day Tour',
                 target_date: body.targetDate || '',
                 adults,
@@ -312,7 +501,19 @@ export const handler = async (event: NetlifyEvent) => {
                 is_demo: activeEnvironment === 'sandbox',
                 is_test: isAdminAuthorized,
                 amount_in_cents: authoritativeAmountInCents,
+                subtotal_in_cents: pricingBreakdown?.subtotalInCents ?? authoritativeAmountInCents,
+                tax_in_cents: pricingBreakdown?.taxInCents ?? 0,
+                tax_percent: pricingBreakdown?.taxPercent ?? 0,
                 package_id: body.dayTourPackageId || null,
+                travel_date: pricingBreakdown?.travelDateISO || body.targetDate || null,
+                season_type: pricingBreakdown?.seasonType || 'normal',
+                season_name: pricingBreakdown?.seasonName?.en || null,
+                rate_per_person_cents: pricingBreakdown?.ratePerAdult
+                  ? Math.round(pricingBreakdown.ratePerAdult * 100)
+                  : null,
+                adults,
+                children,
+                pricing_config_version: pricingBreakdown?.configVersion || null,
                 created_via: 'payment-checkout',
                 created_at: new Date().toISOString(),
                 verification_token_hash: verificationTokenHash,

@@ -21,23 +21,72 @@ import {
   Waves,
   Anchor,
 } from 'lucide-react';
+import { getPackageById, getPackageUrl, PackageRouteEntry } from '../data/packageRoutes';
+import { SharePackageButton } from './SharePackageButton';
+import {
+  AuthoritativeTravelConfigState,
+  useAuthoritativeTravelConfig,
+} from '../hooks/useAuthoritativeTravelConfig';
+import { getDayTourPublicRateDisplay } from '../services/seasonalPricingService';
 
 interface TheIslandsProps {
   currentLang: Language;
   onOpenPlanner?: (category?: string, islandName?: string, dayTourPackageId?: 'day-tour-panama-city' | 'day-tour-port') => void;
+  onNavigateToUrl?: (url: string) => void;
+  onOpenPackage?: (pkg: PackageRouteEntry) => void;
+  travelConfigOverride?: Partial<AuthoritativeTravelConfigState>;
 }
 
 import { IslandPackageDetail, ISLAND_PACKAGES } from '../data/islandPackages';
 export type { IslandPackageDetail };
 export { ISLAND_PACKAGES };
 
-export const TheIslands: React.FC<TheIslandsProps> = ({ currentLang, onOpenPlanner }) => {
+export const TheIslands: React.FC<TheIslandsProps> = ({
+  currentLang,
+  onOpenPlanner,
+  onNavigateToUrl,
+  onOpenPackage,
+  travelConfigOverride,
+}) => {
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
   const [activeHighlightTab, setActiveHighlightTab] = useState<number>(0);
   const [isPackageExpanded, setIsPackageExpanded] = useState<boolean>(false);
 
   const isEs = currentLang === 'es';
+  const travelConfig = useAuthoritativeTravelConfig({
+    loadPricing: true,
+    loadBookingRules: false,
+    stateOverride: travelConfigOverride,
+  });
+  const dayTourRatesDisplay = getDayTourPublicRateDisplay({
+    lang: currentLang,
+    persistentPricingEnabled: travelConfig.persistentPricingEnabled,
+    isLoadingPricing: travelConfig.isLoadingPricing,
+    pricingUnavailable: travelConfig.pricingUnavailable || travelConfig.pricingMismatch,
+    pricingConfig: travelConfig.pricingConfig,
+  });
   const currentIsland = ISLAND_PACKAGES[selectedIndex];
+  const currentIslandUrl = getPackageUrl(currentIsland.id, currentLang);
+  const currentIslandShareUrl = getPackageUrl(currentIsland.id, currentLang, true);
+  const overnightCategoryUrl = isEs ? '/es/san-blas-overnight-stays' : '/san-blas-overnight-stays';
+
+  const navigateSpa = (url: string) => {
+    if (onNavigateToUrl) {
+      onNavigateToUrl(url);
+    } else if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', url);
+      window.dispatchEvent(new Event('popstate'));
+    }
+  };
+
+  const openPackageById = (pkgId: string) => {
+    const pkg = getPackageById(pkgId);
+    if (pkg && onOpenPackage) {
+      onOpenPackage(pkg);
+    } else {
+      navigateSpa(getPackageUrl(pkgId, currentLang));
+    }
+  };
 
   const handleSelectIsland = (idx: number) => {
     setSelectedIndex(idx);
@@ -46,7 +95,7 @@ export const TheIslands: React.FC<TheIslandsProps> = ({ currentLang, onOpenPlann
   };
 
   return (
-    <section id="islands" className="bg-[#F0E7D8] text-[#173D36] py-12 sm:py-16 md:py-20 px-4 sm:px-6 md:px-8 relative overflow-hidden border-t border-[#E2D2BB]">
+    <section id="islands" className="bg-[#F0E7D8] text-[#173D36] py-12 sm:py-16 md:py-20 px-4 sm:px-6 md:px-8 relative overflow-hidden border-t border-[#E2D2BB] scroll-mt-24 sm:scroll-mt-28">
       <div className="max-w-7xl mx-auto space-y-5 sm:space-y-6 md:space-y-7">
         {/* ========================================================
             1. SECTION HEADER
@@ -58,14 +107,28 @@ export const TheIslands: React.FC<TheIslandsProps> = ({ currentLang, onOpenPlann
           </div>
 
           <h2 className="text-3xl sm:text-4xl md:text-5xl font-serif text-[#173D36] tracking-tight">
-            DISCOVER THE ISLANDS OF GUNA YALA
+            {isEs ? 'ESTADÍAS EN LAS ISLAS DE GUNA YALA' : 'DISCOVER THE ISLANDS OF GUNA YALA'}
           </h2>
 
           <p className="text-sm sm:text-base text-[#53645E] font-light leading-relaxed max-w-2xl mx-auto">
             {isEs
-              ? 'Siete experiencias insulares extraordinarias, cada una con su propio carácter, belleza natural y hospitalidad local.'
-              : 'Seven extraordinary island experiences, each with its own character, natural beauty, and local hospitality.'}
+              ? 'Siete experiencias insulares extraordinarias para estadías nocturnas, cada una con su propio carácter, belleza natural y hospitalidad local.'
+              : 'Seven extraordinary overnight island sanctuaries, each with its own character, natural beauty, and local hospitality.'}
           </p>
+
+          <div className="pt-1">
+            <a
+              href={overnightCategoryUrl}
+              onClick={(e) => {
+                e.preventDefault();
+                navigateSpa(overnightCategoryUrl);
+              }}
+              className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-[#173D36] hover:text-[#C5A46B] underline underline-offset-4 transition-colors"
+            >
+              <span>{isEs ? 'Ver Categoría Completa de Estadías en Isla' : 'Open Full Overnight Island Stays Category'}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </a>
+          </div>
         </div>
 
         {/* ========================================================
@@ -193,15 +256,40 @@ export const TheIslands: React.FC<TheIslandsProps> = ({ currentLang, onOpenPlann
                 </div>
               )}
 
-              {/* Inquiry CTA */}
-              <div className="pt-2">
+              {/* Inquiry CTA + Direct Shareable Package Page */}
+              <div className="pt-2 space-y-3">
                 <button
+                  type="button"
                   onClick={() => onOpenPlanner?.('overnight', currentIsland.id)}
                   className="w-full py-4 px-6 rounded-2xl bg-[#173D36] hover:bg-[#1f5047] text-white font-mono font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-md hover:scale-[1.01] cursor-pointer"
                 >
                   <span>{isEs ? 'SOLICITAR ESTA EXPERIENCIA' : 'REQUEST THIS EXPERIENCE'}</span>
                   <ArrowRight className="w-4 h-4 text-[#C5A46B]" />
                 </button>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <a
+                    href={currentIslandUrl}
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+                        return;
+                      }
+                      e.preventDefault();
+                      openPackageById(currentIsland.id);
+                    }}
+                    className="flex-1 min-w-[160px] min-h-[44px] py-2.5 px-4 rounded-xl bg-[#FAF8F2] hover:bg-[#F0E7D8] border border-[#E2D2BB] text-[#173D36] font-mono text-[11px] uppercase tracking-wider font-semibold transition-colors flex items-center justify-center gap-1.5"
+                  >
+                    <span>{isEs ? 'Explorar Paquete' : 'Explore Package'}</span>
+                    <ArrowRight className="w-3.5 h-3.5 text-[#C5A46B]" />
+                  </a>
+
+                  <SharePackageButton
+                    shareUrl={currentIslandShareUrl}
+                    packageTitle={`${currentIsland.name} Overnight Package`}
+                    currentLang={currentLang}
+                    variant="outline"
+                  />
+                </div>
               </div>
             </div>
           </div>
@@ -293,8 +381,8 @@ export const TheIslands: React.FC<TheIslandsProps> = ({ currentLang, onOpenPlann
                   <ShieldAlert className="w-4 h-4 text-[#C5A46B] shrink-0 mt-0.5" />
                   <p>
                     {isEs
-                      ? 'Entrada al territorio de Guna Yala: USD $22 por visitante extranjero de 10 años o más, o USD $7 para ciudadanos y residentes panameños. Se paga en efectivo en el puesto de control. Esta tarifa no está incluida en el precio del paquete.'
-                      : 'Guna Yala territory entrance fee: USD $22 per foreign visitor aged 10 or older, or USD $7 for Panamanian citizens and residents. Payable in cash at the checkpoint. This fee is not included in the package price.'}
+                      ? 'Entrada al territorio de Guna Yala: USD 22 por visitante extranjero de 10+ años, o USD 7 para ciudadanos y residentes legales panameños de 10+ años (menores de 10 años gratis). Se paga en efectivo en el puesto de control y no está incluida en el precio del paquete.'
+                      : 'Guna Yala territory entrance fee: USD 22 per foreign visitor aged 10 or older, or USD 7 for Panamanian citizens and legal residents aged 10 or older (children under 10 free). Payable in cash at the checkpoint and not included in the package price.'}
                   </p>
                 </div>
               </div>
@@ -303,83 +391,41 @@ export const TheIslands: React.FC<TheIslandsProps> = ({ currentLang, onOpenPlann
         </div>
 
         {/* ========================================================
-            5. DAY TOURS INTEGRATION STRIP
+            5. CONCISE DAY TOUR CROSS-LINK BAR (NO DUPLICATE CARD GRID)
            ======================================================== */}
-        <div className="p-8 rounded-3xl bg-white border border-[#E2D2BB] shadow-md space-y-6">
-          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-            <div>
-              <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-[#C5A46B] font-semibold">
-                <Sun className="w-4 h-4 text-[#55B8B3]" />
-                <span>{isEs ? 'Opciones de Pasadías (Day Tours)' : 'Official Day Tour Packages'}</span>
-              </div>
-              <h3 className="text-2xl font-serif text-[#173D36] mt-1">
-                {isEs ? '¿Prefieres Visitar San Blas en Pasadía de Un Día?' : 'Prefer a Single Day Caribbean Excursion?'}
-              </h3>
-            </div>
+        <div className="p-4 sm:p-5 rounded-2xl bg-[#FAF8F2] border border-[#E2D2BB] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-mono text-[#53645E]">
+          <div className="flex items-center gap-2.5 text-center sm:text-left">
+            <Sun className="w-4 h-4 text-[#55B8B3] shrink-0" />
+            <span>
+              {dayTourRatesDisplay.islandsCrossLink}
+            </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Day Tour Panama City */}
-            <div className="p-6 rounded-2xl bg-[#FAF8F2] border border-[#E2D2BB] space-y-4">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-[#55B8B3] font-semibold">
-                    {isEs ? 'Pasadía Completo con Traslado' : 'Full Day Tour with Transport'}
-                  </span>
-                  <h4 className="text-lg font-serif text-[#173D36] font-medium">
-                    {isEs ? 'Pasadía desde Ciudad de Panamá' : 'Day Tour from Panama City'}
-                  </h4>
-                </div>
-                <div className="text-right font-mono">
-                  <div className="text-lg font-bold text-[#173D36]">USD 142</div>
-                  <div className="text-[10px] text-[#53645E]">{isEs ? '/ persona' : '/ person'}</div>
-                </div>
-              </div>
-
-              <p className="text-xs text-[#53645E] leading-relaxed">
-                {isEs
-                  ? 'Incluye transporte 4x4 ida y vuelta desde Ciudad de Panamá, recorrido en lancha, visita a 2 islas, Piscina Natural, almuerzo con 1 bebida, equipo de snorkel y guía guna.'
-                  : 'Includes round-trip 4x4 transport from Panama City, boat excursion, 2 islands, Natural Pool, lunch with 1 drink, snorkeling equipment, and Guna guide.'}
-              </p>
-
-              <button
-                onClick={() => onOpenPlanner?.('day-trip', 'Day Tour Panama City', 'day-tour-panama-city')}
-                className="w-full py-2.5 rounded-xl bg-[#173D36] hover:bg-[#1f5047] text-white font-mono text-xs uppercase tracking-wider font-semibold transition-all cursor-pointer shadow-xs"
-              >
-                {isEs ? 'SOLICITAR PASADÍA COMPLETO' : 'REQUEST FULL DAY TOUR'}
-              </button>
-            </div>
-
-            {/* Day Tour Port */}
-            <div className="p-6 rounded-2xl bg-[#FAF8F2] border border-[#E2D2BB] space-y-4">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-[#55B8B3] font-semibold">
-                    {isEs ? 'Pasadía Marítimo Desde Puerto' : 'Maritime Day Tour from Port'}
-                  </span>
-                  <h4 className="text-lg font-serif text-[#173D36] font-medium">
-                    {isEs ? 'Pasadía desde Puerto Cartí' : 'Day Tour from Guna Yala Port'}
-                  </h4>
-                </div>
-                <div className="text-right font-mono">
-                  <div className="text-lg font-bold text-[#173D36]">USD 69</div>
-                  <div className="text-[10px] text-[#53645E]">{isEs ? '/ persona' : '/ person'}</div>
-                </div>
-              </div>
-
-              <p className="text-xs text-[#53645E] leading-relaxed">
-                {isEs
-                  ? 'Incluye excursión en lancha compartida desde Puerto Cartí, visita a 2 islas, Piscina Natural, almuerzo con 1 bebida, equipo de snorkel y guía guna. (No incluye traslado terrestre).'
-                  : 'Includes shared boat excursion from Cartí Port, 2 islands, Natural Pool, lunch with 1 drink, snorkeling gear, and Guna guide. (Ground transfer excluded).'}
-              </p>
-
-              <button
-                onClick={() => onOpenPlanner?.('day-trip', 'Day Tour Guna Yala Port', 'day-tour-port')}
-                className="w-full py-2.5 rounded-xl bg-[#173D36] hover:bg-[#1f5047] text-white font-mono text-xs uppercase tracking-wider font-semibold transition-all cursor-pointer shadow-xs"
-              >
-                {isEs ? 'SOLICITAR PASADÍA DESDE PUERTO' : 'REQUEST PORT DAY TOUR'}
-              </button>
-            </div>
+          <div className="flex flex-wrap items-center justify-center gap-2 shrink-0">
+            <a
+              href={getPackageUrl('day-tour-panama-city', currentLang)}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                openPackageById('day-tour-panama-city');
+              }}
+              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#F0E7D8] border border-[#E2D2BB] text-[#173D36] font-semibold transition-colors inline-flex items-center gap-1.5"
+            >
+              <span>{isEs ? 'Ciudad de Panamá' : 'Panama City'}</span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#C5A46B]" />
+            </a>
+            <a
+              href={getPackageUrl('day-tour-port', currentLang)}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                openPackageById('day-tour-port');
+              }}
+              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#F0E7D8] border border-[#E2D2BB] text-[#173D36] font-semibold transition-colors inline-flex items-center gap-1.5"
+            >
+              <span>{isEs ? 'Puerto Cartí' : 'Cartí Port'}</span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#C5A46B]" />
+            </a>
           </div>
         </div>
       </div>

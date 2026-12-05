@@ -19,8 +19,21 @@ import {
   Sparkles,
   Users,
   CreditCard,
-  FileText
+  FileText,
+  Check
 } from 'lucide-react';
+import {
+  getPackagesByParentCategory,
+  getPackageUrl,
+  PackageRouteEntry,
+  SITE_ORIGIN,
+} from '../../data/packageRoutes';
+import { SharePackageButton } from '../SharePackageButton';
+import {
+  AuthoritativeTravelConfigState,
+  useAuthoritativeTravelConfig,
+} from '../../hooks/useAuthoritativeTravelConfig';
+import { getDayTourPublicRateDisplay } from '../../services/seasonalPricingService';
 
 export type LandingExperienceType = 'day-trips' | 'overnight-stays' | 'sailing';
 
@@ -29,7 +42,14 @@ interface LandingExperiencePageProps {
   currentLang: Language;
   onLanguageChange: (lang: Language) => void;
   onBackToHome: () => void;
-  onOpenBooking: (category: ExperienceCategory) => void;
+  onNavigateToUrl?: (url: string) => void;
+  onOpenPackage?: (pkg: PackageRouteEntry) => void;
+  onOpenBooking: (
+    category: ExperienceCategory,
+    dayTourPackageId?: 'day-tour-panama-city' | 'day-tour-port',
+    overnightIslandId?: string
+  ) => void;
+  travelConfigOverride?: Partial<AuthoritativeTravelConfigState>;
 }
 
 export const LandingExperiencePage: React.FC<LandingExperiencePageProps> = ({
@@ -37,10 +57,26 @@ export const LandingExperiencePage: React.FC<LandingExperiencePageProps> = ({
   currentLang,
   onLanguageChange,
   onBackToHome,
+  onNavigateToUrl,
+  onOpenPackage,
   onOpenBooking,
+  travelConfigOverride,
 }) => {
   const isEs = currentLang === 'es';
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const [activeGuideTab, setActiveGuideTab] = useState<'highlights' | 'itinerary' | 'inclusions' | 'faq'>('highlights');
+  const travelConfig = useAuthoritativeTravelConfig({
+    loadPricing: experienceType === 'day-trips',
+    loadBookingRules: false,
+    stateOverride: travelConfigOverride,
+  });
+  const dayTourRatesDisplay = getDayTourPublicRateDisplay({
+    lang: currentLang,
+    persistentPricingEnabled: travelConfig.persistentPricingEnabled,
+    isLoadingPricing: travelConfig.isLoadingPricing,
+    pricingUnavailable: travelConfig.pricingUnavailable || travelConfig.pricingMismatch,
+    pricingConfig: travelConfig.pricingConfig,
+  });
 
   const toggleFaq = (index: number) => {
     setOpenFaqIndex(openFaqIndex === index ? null : index);
@@ -52,105 +88,101 @@ export const LandingExperiencePage: React.FC<LandingExperiencePageProps> = ({
   const content = {
     'day-trips': {
       h1: isEs
-        ? 'Pasadías en San Blas desde Ciudad de Panamá'
-        : 'San Blas Day Trips from Panama City',
+        ? 'Pasadías en San Blas'
+        : 'San Blas Day Tours',
       tagline: isEs
-        ? 'Excursión de un día completo por el archipiélago de Guna Yala: islas vírgenes de arena blanca, snorkel en la Piscina Natural y almuerzo caribeño.'
-        : 'Full-day Caribbean island-hopping excursion into the pristine Guna Yala archipelago. Crystal turquoise waters, starfish sandbanks, and fresh traditional catch.',
-      heroImage: '/pictures/10 Boat Day Tour.jpg',
-      heroAlt: isEs
-        ? 'Lancha tradicional guna navegando por aguas turquesas en tour de un día'
-        : 'Traditional Guna motorboat navigating turquoise Caribbean waters on day tour',
+        ? 'Dos formas de descubrir el paraíso en un solo día.'
+        : 'Two ways to discover paradise in a single day.',
       category: 'day-trip' as ExperienceCategory,
       ctaText: isEs ? 'Reservar Pasadía en San Blas' : 'Book San Blas Day Trip',
-      breadcrumbs: isEs ? 'Pasadías' : 'Day Trips',
+      breadcrumbs: isEs ? 'Pasadías en San Blas' : 'San Blas Day Tours',
       highlights: isEs
         ? [
             {
-              title: 'Visita a 2 o 3 Islas Vírgenes',
-              desc: 'Exploración de cayos paradisíacos como Isla Perro Chico, famosa por su barco hundido cubierto de corales y peces multicolores.',
+              title: 'Visita a Dos Islas Tropicales',
+              desc: 'Descubra dos hermosas islas tropicales de arena blanca y aguas cristalinas caribeñas en el archipiélago de Guna Yala.',
             },
             {
-              title: 'Snorkel en la Piscina Natural',
-              desc: 'Caminar con el agua a la cintura en medio del mar sobre un banco de arena poco profundo habitado por estrellas de mar gigantes.',
+              title: 'Piscina Natural Famosa',
+              desc: 'Nade y camine con el agua a la cintura en las aguas turquesas del famoso banco de arena de la Piscina Natural.',
             },
             {
-              title: 'Almuerzo Isleño Tradicional',
-              desc: 'Pescado entero del día o pollo fresco con arroz con coco tradicional y ensalada, preparado al momento por anfitriones gunas.',
+              title: 'Almuerzo Típico Isleño',
+              desc: 'Disfrute de un almuerzo típico de la isla con una bebida incluida (soda, agua o cerveza durante la comida).',
             },
             {
-              title: 'Transporte 4x4 y Bote Incluidos',
-              desc: 'Recogida de madrugada en su hotel o residencia en Ciudad de Panamá en vehículo 4x4 SUV y lancha motora con capitán guna.',
+              title: 'Transporte 4x4 y Lancha Compartida',
+              desc: 'Transporte compartido ida y vuelta en 4x4 desde Ciudad de Panamá y excursión compartida en lancha entre islas.',
             },
           ]
         : [
             {
-              title: '2 to 3 Pristine Coral Islands',
-              desc: 'Explore postcard-perfect cayes including Isla Perro Chico, famous for its offshore shipwreck reef bustling with marine life.',
+              title: 'Two Tropical Islands',
+              desc: 'Discover two beautiful tropical islands with white sand beaches and crystal-clear Caribbean waters in Guna Yala.',
             },
             {
-              title: 'Natural Pool Sandbank Snorkel',
-              desc: 'Wade waist-deep in open ocean on a shallow sandbank surrounded by starfish and turquoise transparency.',
+              title: 'Famous Natural Pool Sandbank',
+              desc: 'Wade and swim in the shallow, turquoise waters of the famous Natural Pool sandbank.',
             },
             {
-              title: 'Traditional Fresh Catch Lunch',
-              desc: 'Enjoy authentic whole fried Caribbean catch or fresh chicken with coconut rice and salad, prepared by our Guna hosts.',
+              title: 'Typical Island Lunch',
+              desc: 'Enjoy a typical island lunch with one drink included (soda, water or beer during the meal).',
             },
             {
               title: 'Roundtrip 4x4 & Boat Logistics',
-              desc: 'Effortless early morning pickup from your Panama City hotel in a 4x4 SUV followed by motorboat navigation from Cartí Port.',
+              desc: 'Shared round-trip 4x4 ground transportation from Panama City and shared island-hopping boat tour.',
             },
           ],
       itinerary: isEs
         ? [
-            { time: '5:00 AM – 5:30 AM', title: 'Recogida en Ciudad de Panamá', desc: 'Vehículo 4x4 compartido le recoge en su hotel para cruzar la Serranía del Darién (~2.5 horas).' },
-            { time: '8:30 AM – 9:00 AM', title: 'Llegada a Puerto Cartí', desc: 'Revisión en puesto fronterizo, pago de impuestos y abordaje del bote tradicional guna.' },
-            { time: '9:30 AM – 12:30 PM', title: 'Primera Isla y Snorkel', desc: 'Navegación al primer cayo de arena blanca. Tiempo libre para baño y snorkel en arrecife.' },
-            { time: '12:30 PM – 1:30 PM', title: 'Almuerzo Isleño Recién Preparado', desc: 'Comida típica caribeña servida bajo la sombra de las palmeras frente al mar.' },
-            { time: '1:45 PM – 3:00 PM', title: 'Piscina Natural y Segunda Isla', desc: 'Parada en el banco de arena de estrellas de mar y visita al siguiente cayo del itinerario.' },
-            { time: '3:30 PM – 7:00 PM', title: 'Regreso a Ciudad de Panamá', desc: 'Navegación de retorno al puerto y traslado por carretera hasta su punto de origen.' },
+            { time: '5:00 AM', title: 'Salida desde Ciudad de Panamá', desc: 'Estar listo en su hotel, Airbnb o residencia a las 5:00 AM (la hora exacta de recogida se confirma el día anterior).' },
+            { time: 'Mañana', title: 'Llegada a Puerto Cartí y Abordaje', desc: 'Llegada a Puerto Cartí, registro en puesto de control comarcal con pasaporte físico original y abordaje en la lancha para iniciar la excursión.' },
+            { time: 'Durante el Día', title: 'Islas de San Blas, Almuerzo Típico y Piscina Natural', desc: 'Visita a dos islas tropicales, baño en la famosa Piscina Natural, almuerzo típico de la isla con bebida, equipo de snorkel y guía local guna.' },
+            { time: '3:00 PM – 3:30 PM', title: 'Regreso en Lancha a Puerto Cartí', desc: 'La lancha regresa a Puerto Cartí aproximadamente a las 3:00–3:30 PM para conectar con el transporte 4x4 de retorno.' },
+            { time: '7:00 PM – 8:00 PM', title: 'Llegada Estimada a Ciudad de Panamá', desc: 'Llegada estimada a su alojamiento en Ciudad de Panamá entre las 7:00 PM y las 8:00 PM.' },
           ]
         : [
-            { time: '5:00 AM – 5:30 AM', title: 'Panama City Hotel Pickup', desc: 'Shared 4x4 SUV pickup from your hotel or residence to cross the mountain range (~2.5 hrs).' },
-            { time: '8:30 AM – 9:00 AM', title: 'Arrival at Cartí Port', desc: 'Comarca checkpoint pass, port fee processing, and boarding our licensed Guna motorboat.' },
-            { time: '9:30 AM – 12:30 PM', title: 'First Island Hop & Snorkel', desc: 'Boat navigation to our first idyllic cay. Free time for swimming, sunbathing, and reef exploration.' },
-            { time: '12:30 PM – 1:30 PM', title: 'Fresh Island Lunch', desc: 'Traditional fresh catch lunch with coconut rice served beachfront beneath swaying palms.' },
-            { time: '1:45 PM – 3:00 PM', title: 'Natural Pool & Second Island', desc: 'Visit the waist-deep starfish sandbank and explore the second scenic island of the day.' },
-            { time: '3:30 PM – 7:00 PM', title: 'Return Transfer to Panama City', desc: 'Boat transit back to Cartí Port and 4x4 overland journey returning to your hotel by early evening.' },
+            { time: '5:00 AM', title: 'Departure from Panama City', desc: 'Be ready at your hotel, Airbnb or residence at 5:00 AM (exact pickup time confirmed the day before the tour).' },
+            { time: 'Morning', title: 'Arrival at Cartí Port & Boat Boarding', desc: 'Arrival at Cartí Port, checkpoint check-in with original physical passport, and boat boarding to begin the shared tour.' },
+            { time: 'During the Day', title: 'Island Hopping, Typical Lunch & Natural Pool', desc: 'Explore two tropical islands, swim at the famous Natural Pool, enjoy a typical island lunch with one drink included, snorkel equipment, and local Guna guide.' },
+            { time: '3:00 PM – 3:30 PM', title: 'Boat Return to Cartí Port', desc: 'Boat returns to Cartí Port at approximately 3:00–3:30 PM to connect to return 4x4 transport.' },
+            { time: '7:00 PM – 8:00 PM', title: 'Expected Arrival in Panama City', desc: 'Expected arrival at your accommodation in Panama City is between 7:00 PM and 8:00 PM.' },
           ],
       included: isEs
         ? [
-            'Transporte terrestre 4x4 ida y vuelta desde Ciudad de Panamá',
-            'Transporte en lancha motora tradicional ida y vuelta desde Puerto Cartí',
-            'Almuerzo tradicional recién preparado y una bebida no alcohólica',
-            'Visita a 2 o 3 islas designadas según condiciones del día',
-            'Parada guiada en la Piscina Natural (banco de estrellas de mar)',
-            'Impuestos de desembarque en las islas visitadas del itinerario',
-            'Capitán y guía local guna autorizado',
+            'Transporte terrestre compartido en 4x4 ida y vuelta entre Ciudad de Panamá y el puerto de Guna Yala',
+            'Recogida en su hotel, Airbnb o residencia dentro de Ciudad de Panamá',
+            'Retorno a su alojamiento en Ciudad de Panamá',
+            'Excursión compartida en lancha entre las islas',
+            'Visita a dos islas',
+            'Visita a la Piscina Natural',
+            'Almuerzo típico de la isla',
+            'Una bebida: soda, agua o cerveza durante la comida',
+            'Equipo de snorkel',
+            'Impuestos de playa para todas las islas visitadas',
+            'Guía local guna',
           ]
         : [
-            'Roundtrip 4x4 SUV ground transfer from Panama City hotel/residence',
-            'Roundtrip motorboat transit between Cartí Port and itinerary islands',
-            'Freshly prepared traditional island lunch and one non-alcoholic drink',
-            'Visits to 2 to 3 designated coral sand islands',
-            'Guided stop at the Natural Pool (Piscina Natural starfish sandbank)',
-            'Island landing fees on all scheduled itinerary stops',
-            'Licensed and experienced local Guna boat captain and guide',
+            'Shared round-trip transportation by 4x4 between Panama City and Guna Yala Port',
+            'Pickup at your hotel, Airbnb or residence within Panama City',
+            'Drop-off at your accommodation in Panama City',
+            'Shared island-hopping boat tour',
+            'Visit to two islands',
+            'Visit to the Natural Pool',
+            'Typical island lunch',
+            'One drink: soda, water or beer during the meal',
+            'Snorkeling equipment',
+            'Beach taxes for all visited islands',
+            'Local Guna guide',
           ],
       excluded: isEs
         ? [
-            'Impuesto de entrada a la Comarca Guna Yala ($22 extranjeros / $7 nacionales; en efectivo)',
-            'Tasa portuaria municipal ($5 por persona; en efectivo)',
-            'Bebidas embotelladas adicionales, cervezas o aperitivos personales',
-            'Alquiler de máscara de snorkel (se recomienda traer la propia)',
-            'Compras personales y artesanías (molas hechas a mano)',
+            'Impuesto de entrada a Guna Yala en efectivo en el puesto de control (incluye la tasa portuaria para tours con transporte compartido): USD 22 extranjeros de 10+ años / USD 7 ciudadanos y residentes legales panameños de 10+ años / menores de 10 años gratis',
+            'Gastos personales y compras de artesanías locales (molas)',
           ]
         : [
-            'Comarca Guna Yala checkpoint entry fee ($22 foreign / $7 national; payable in cash)',
-            'Municipal port tax ($5 per person; payable in cash)',
-            'Additional bottled sodas, beers, or personal snacks',
-            'Snorkel gear rental (we strongly recommend bringing your own mask)',
-            'Personal souvenirs and handcrafted Guna molas',
+            'Guna Yala visitor entrance fee payable in cash at checkpoint (inclusive of applicable port fee for shared transportation tours): USD 22 foreign visitors age 10+ / USD 7 Panamanian citizens and legal residents age 10+ / children under 10 free',
+            'Personal expenses and handcrafted Guna molas',
           ],
       faqs: isEs
         ? [
@@ -168,7 +200,7 @@ export const LandingExperiencePage: React.FC<LandingExperiencePageProps> = ({
             },
             {
               q: '¿Cuánto dinero en efectivo debo llevar?',
-              a: 'En toda la comarca Guna Yala no existen cajeros automáticos ni terminales de tarjetas. Debe llevar efectivo en billetes pequeños (USD $1, $5, $10, $20) para el impuesto comarcal ($22 extranjeros / $7 panameños), tasa de puerto ($5) y bebidas o artesanías.',
+              a: 'En toda la comarca Guna Yala no existen cajeros automáticos ni terminales de tarjetas. Lleve efectivo en billetes pequeños (USD $1, $5, $10, $20) para la tarifa de entrada comarcal (USD 22 extranjeros de 10+ años / USD 7 ciudadanos y residentes legales panameños de 10+ años / menores de 10 años gratis; incluye la tasa portuaria para tours con transporte compartido) y bebidas o artesanías.',
             },
           ]
         : [
@@ -186,22 +218,18 @@ export const LandingExperiencePage: React.FC<LandingExperiencePageProps> = ({
             },
             {
               q: 'How much cash should I bring on a day trip?',
-              a: 'There are zero ATMs or card terminals in Guna Yala. Bring small US Dollar bills ($1, $5, $10, $20) to cover the entrance fee ($22 foreigner / $7 resident), port tax ($5), and any cold drinks or molas.',
+              a: 'There are zero ATMs or card terminals in Guna Yala. Bring small US Dollar bills ($1, $5, $10, $20) to cover the checkpoint entrance fee (USD 22 foreign visitors age 10+ / USD 7 Panamanian citizens and legal residents age 10+ / children under 10 free; inclusive of applicable port fee for shared transportation tours) and any cold drinks or molas.',
             },
           ],
     },
 
     'overnight-stays': {
       h1: isEs
-        ? 'Estadías y Cabañas en Islas San Blas'
-        : 'San Blas Overnight Stays & Island Experiences',
+        ? 'Estadías en Islas San Blas'
+        : 'San Blas Overnight Stays',
       tagline: isEs
-        ? 'Duerma frente al mar en cabañas tradicionales de madera y paja. Desconexión auténtica, cielo estrellado y el ritmo pausado de las comunidades gunas.'
-        : 'Sleep steps from the Caribbean surf in traditional beachfront and overwater cabanas. Untamed Caribbean stars, digital detox, and authentic Guna hospitality.',
-      heroImage: '/pictures/04 Franklin.jpg',
-      heroAlt: isEs
-        ? 'Cabañas rústicas sobre la arena de una isla de San Blas'
-        : 'Traditional beachfront cabanas on white sand coral island in San Blas',
+        ? 'Duerma frente al mar Caribe en cabañas tradicionales bajo las estrellas.'
+        : 'Sleep steps from the Caribbean surf in authentic cabanas beneath Caribbean stars.',
       category: 'overnight' as ExperienceCategory,
       ctaText: isEs ? 'Consultar Estadía en Cabaña' : 'Check Cabana Availability',
       breadcrumbs: isEs ? 'Estadías en Isla' : 'Overnight Stays',
@@ -328,15 +356,11 @@ export const LandingExperiencePage: React.FC<LandingExperiencePageProps> = ({
 
     'sailing': {
       h1: isEs
-        ? 'Veleros y Catamaranes en San Blas Panamá'
-        : 'San Blas Sailing & Private Charters',
+        ? 'Veleros y Catamaranes en San Blas'
+        : 'Sailing & Private Charters',
       tagline: isEs
-        ? 'Navegue por el archipiélago a bordo de veleros monocasco y catamaranes privados. Atolones vírgenes, fondeos en lagunas turquesas y cocina a bordo.'
-        : 'Sail the outer barrier reefs aboard private catamarans and classic sailboats. Secluded anchorages, untouched lagoons, and all-inclusive nautical living.',
-      heroImage: '/pictures/catamaran.jpg',
-      heroAlt: isEs
-        ? 'Catamarán fondeado en aguas cristalinas de Cayos Holandeses San Blas'
-        : 'Private catamaran anchored in crystal clear lagoon in Cayos Holandeses San Blas',
+        ? 'Veleros monocasco, catamaranes privados y travesías por atolones vírgenes.'
+        : 'Private monohulls, luxury catamarans, and bespoke outer-reef island charters.',
       category: 'sailing' as ExperienceCategory,
       ctaText: isEs ? 'Solicitar Cotización de Velero' : 'Request Private Sailing Quote',
       breadcrumbs: isEs ? 'Veleros y Catamaranes' : 'Sailing Charters',
@@ -467,9 +491,38 @@ export const LandingExperiencePage: React.FC<LandingExperiencePageProps> = ({
   };
 
   const currentContent = content[experienceType];
+  const categoryPackages = getPackagesByParentCategory(experienceType);
+  const categoryPath = isEs ? `/es/san-blas-${experienceType}` : `/san-blas-${experienceType}`;
+  const categoryOrigin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : SITE_ORIGIN;
+  const categoryShareUrl = `${categoryOrigin}${categoryPath}`;
 
   const handleOpenCategoryBooking = () => {
     onOpenBooking(currentContent.category);
+  };
+
+  const navigateToCategoryOrPackageUrl = (url: string) => {
+    if (onNavigateToUrl) {
+      onNavigateToUrl(url);
+    } else if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', url);
+      window.dispatchEvent(new Event('popstate'));
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  };
+
+  const handleOpenCategoryPackage = (e: React.MouseEvent<HTMLAnchorElement>, pkg: PackageRouteEntry, pkgUrl: string) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+      return;
+    }
+    e.preventDefault();
+    if (onOpenPackage) {
+      onOpenPackage(pkg);
+    } else {
+      navigateToCategoryOrPackageUrl(pkgUrl);
+    }
   };
 
   const getSiblingExperience = (target: LandingExperienceType) => {
@@ -512,281 +565,434 @@ export const LandingExperiencePage: React.FC<LandingExperiencePageProps> = ({
         onOpenPlanner={handleOpenCategoryBooking}
       />
 
-      {/* 2. Hero Editorial Section */}
-      <header className="relative bg-[#071722] text-[#FAF8F2] pt-28 sm:pt-36 pb-16 sm:pb-24 px-4 sm:px-6 lg:px-8 border-b-2 border-[#C5A46B]/40 overflow-hidden">
-        {/* Subtle Decorative Ocean Gradient */}
-        <div className="absolute inset-0 bg-gradient-to-b from-[#071722] via-[#0B2924]/90 to-[#071722] pointer-events-none" />
+      {/* 2. Compact Category Editorial Header */}
+      <header className="relative bg-gradient-to-r from-[#071722] via-[#0B2924] to-[#0E3B2F] text-[#FAF8F2] pt-[104px] sm:pt-[118px] pb-7 sm:pb-9 px-4 sm:px-6 lg:px-8 border-b border-[#C5A46B]/40 overflow-hidden">
+        <div className="relative max-w-[1200px] mx-auto space-y-3">
+          {/* Breadcrumb Row + Discreet Category Share */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs font-mono tracking-wider text-[#C8AC75]">
+              <a
+                href={isEs ? '/?lang=es' : '/'}
+                onClick={(e) => {
+                  e.preventDefault();
+                  onBackToHome();
+                }}
+                className="hover:text-white transition-colors cursor-pointer flex items-center gap-1"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>{isEs ? 'Inicio' : 'Home'}</span>
+              </a>
+              <span className="text-[#C8AC75]/40">/</span>
+              <span className="text-white font-medium">{currentContent.breadcrumbs}</span>
+            </nav>
 
-        <div className="relative max-w-6xl mx-auto space-y-6">
-          {/* Breadcrumb Navigation */}
-          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs font-mono tracking-wider text-[#C8AC75]">
-            <a
-              href={isEs ? '/?lang=es' : '/'}
-              onClick={(e) => {
-                e.preventDefault();
-                onBackToHome();
-              }}
-              className="hover:text-white transition-colors cursor-pointer flex items-center gap-1"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>{isEs ? 'Inicio' : 'Home'}</span>
-            </a>
-            <span className="text-[#C8AC75]/40">/</span>
-            <span className="text-white font-medium">{currentContent.breadcrumbs}</span>
-          </nav>
-
-          {/* Eyebrow Badge */}
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#C5A46B]/15 border border-[#C5A46B]/30 text-[11px] font-mono tracking-widest uppercase text-[#E2D2BB]">
-            <Sparkles className="w-3.5 h-3.5 text-[#C5A46B]" />
-            <span>{isEs ? 'Comarca Guna Yala · Gestión y Operación Local' : 'Guna Yala Comarca · Authentic Local Operation'}</span>
+            <SharePackageButton
+              shareUrl={categoryShareUrl}
+              packageTitle={currentContent.h1}
+              currentLang={currentLang}
+              variant="outline"
+            />
           </div>
 
-          {/* Main Primary H1 Title */}
-          <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-serif font-normal text-white tracking-tight max-w-4xl leading-tight">
-            {currentContent.h1}
-          </h1>
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pt-1">
+            <div className="space-y-1.5 max-w-3xl">
+              <h1 className="text-3xl sm:text-4xl md:text-5xl font-serif font-normal text-white tracking-tight leading-tight">
+                {currentContent.h1}
+              </h1>
+              <p className="text-sm sm:text-base md:text-lg text-[#E2D2BB] font-serif italic leading-relaxed">
+                {currentContent.tagline}
+              </p>
+            </div>
 
-          {/* Lead Paragraph */}
-          <p className="text-base sm:text-lg md:text-xl text-[#E2D2BB] font-serif italic max-w-3xl leading-relaxed">
-            {currentContent.tagline}
-          </p>
-
-          {/* Primary Action Buttons */}
-          <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
-            <button
-              onClick={handleOpenCategoryBooking}
-              className="px-8 py-3.5 bg-[#C5A46B] text-[#071722] text-xs sm:text-sm font-semibold uppercase tracking-wider rounded-xl hover:bg-[#d8b87d] transition-all duration-200 shadow-lg hover:shadow-xl flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <Calendar className="w-4 h-4" />
-              <span>{currentContent.ctaText}</span>
-            </button>
-            <a
-              href="#itinerary"
-              className="px-6 py-3.5 bg-white/10 text-[#FAF8F2] hover:text-white text-xs sm:text-sm font-semibold uppercase tracking-wider rounded-xl hover:bg-white/15 transition-colors border border-white/20 flex items-center justify-center gap-2 text-center"
-            >
-              <span>{isEs ? 'Ver Itinerario y Logística' : 'View Itinerary & Logistics'}</span>
-              <ChevronDown className="w-4 h-4" />
-            </a>
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveGuideTab('itinerary');
+                  const el = document.getElementById('itinerary');
+                  el?.scrollIntoView({ behavior: 'smooth' });
+                }}
+                className="px-4 py-2.5 bg-white/10 text-[#FAF8F2] hover:text-white text-xs font-mono uppercase tracking-wider rounded-xl hover:bg-white/15 transition-colors border border-white/20 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <span>{isEs ? 'Ver Itinerario' : 'Itinerary & Logistics'}</span>
+                <ChevronDown className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         </div>
       </header>
 
-      {/* 3. Editorial Visual Showcase */}
-      <section className="relative -mt-8 sm:-mt-12 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 w-full z-10">
-        <div className="bg-white rounded-2xl sm:rounded-3xl border-2 border-[#C5A46B]/30 p-2 sm:p-3 shadow-2xl overflow-hidden">
-          <div className="relative aspect-[16/9] rounded-xl sm:rounded-2xl overflow-hidden bg-[#071722]">
-            <img
-              src={currentContent.heroImage}
-              alt={currentContent.heroAlt}
-              className="w-full h-full object-cover transition-transform duration-700 hover:scale-102"
-              loading="eager"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent pointer-events-none" />
-            <div className="absolute bottom-4 left-4 right-4 text-white text-xs sm:text-sm font-serif italic flex items-center justify-between">
-              <span>{isEs ? 'Archipiélago de Guna Yala, Panamá' : 'Guna Yala Archipelago, Panama'}</span>
-              <span className="text-[10px] sm:text-xs font-mono uppercase tracking-widest text-[#C8AC75]">
-                {isEs ? 'Fotografía Original' : 'Original Photography'}
+      {/* 3. Immediate Category Package Grid & Experience Details */}
+      <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-11 pb-16 sm:pb-24 space-y-16 w-full">
+        {/* Direct Individual Packages Showcase Immediately Below Header */}
+        {categoryPackages.length > 0 && (
+          <section id="packages" className="space-y-6 scroll-mt-24 sm:scroll-mt-28">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+              <div className="space-y-1">
+                <span className="text-xs font-mono uppercase tracking-[0.2em] text-[#C5A46B] font-semibold block">
+                  {experienceType === 'day-trips'
+                    ? isEs
+                      ? 'Excursiones de 1 Día'
+                      : 'San Blas Day Tours'
+                    : experienceType === 'overnight-stays'
+                    ? isEs
+                      ? 'Islas Anfitrionas y Expediciones'
+                      : 'Host Islands & Multi-Day'
+                    : isEs
+                    ? 'Embarcaciones y Tours Privados'
+                    : 'Private Vessels & Custom Tours'}
+                </span>
+                <h2 className="text-2xl sm:text-3xl font-serif font-bold text-[#173D36]">
+                  {experienceType === 'day-trips'
+                    ? isEs
+                      ? 'Elige Tu Pasadía'
+                      : 'Choose Your Day Tour'
+                    : experienceType === 'overnight-stays'
+                    ? isEs
+                      ? 'Elige Tu Isla o Expedición Multidía'
+                      : 'Choose Your Host Island or Expedition'
+                    : isEs
+                    ? 'Elige Tu Velero o Experiencia Privada'
+                    : 'Choose Your Private Charter or Tour'}
+                </h2>
+              </div>
+            </div>
+
+            <div
+              className={`grid grid-cols-1 gap-6 sm:gap-8 items-stretch ${
+                categoryPackages.length === 2
+                  ? 'md:grid-cols-2'
+                  : categoryPackages.length === 3
+                  ? 'md:grid-cols-3'
+                  : 'md:grid-cols-2 lg:grid-cols-3'
+              }`}
+            >
+              {categoryPackages.map((pkg) => {
+                const pkgUrl = getPackageUrl(pkg, currentLang);
+                const pkgShareUrl = getPackageUrl(pkg, currentLang, true);
+                const departureLocation =
+                  pkg.id === 'day-tour-panama-city'
+                    ? isEs
+                      ? 'Salida: Ciudad de Panamá (Recogida 4x4)'
+                      : 'Departure: Panama City (Hotel 4x4 Pickup)'
+                    : pkg.id === 'day-tour-port'
+                    ? isEs
+                      ? 'Salida: Puerto Cartí (Embarque Directo)'
+                      : 'Departure: Cartí Port (Direct Port Boarding)'
+                    : pkg.parentCategory === 'overnight-stays'
+                    ? isEs
+                      ? 'Salida: Ciudad de Panamá · Traslados 4x4 y Bote'
+                      : 'Departure: Panama City · 4x4 & Boat Included'
+                    : isEs
+                    ? 'Salida: Puerto Cartí / Ciudad de Panamá'
+                    : 'Departure: Cartí Port / Panama City';
+
+                return (
+                  <article
+                    key={pkg.id}
+                    className="bg-white border border-[#E2D2BB] hover:border-[#C5A46B] rounded-3xl overflow-hidden shadow-sm hover:shadow-xl transition-all flex flex-col justify-between group h-full"
+                  >
+                    <div>
+                      <a
+                        href={pkgUrl}
+                        onClick={(e) => handleOpenCategoryPackage(e, pkg, pkgUrl)}
+                        className="block relative aspect-[16/10] bg-[#071722] overflow-hidden"
+                      >
+                        <img
+                          src={pkg.image}
+                          alt={pkg.title[currentLang]}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          loading="eager"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent pointer-events-none" />
+                        <div className="absolute bottom-3 left-3 bg-[#071722]/90 backdrop-blur-md text-[#F7E8C8] text-xs font-mono font-semibold px-3 py-1 rounded-xl border border-[#C5A46B]/40">
+                          {pkg.duration[currentLang]}
+                        </div>
+                      </a>
+
+                      <div className="p-5 sm:p-6 space-y-3.5">
+                        <div className="flex items-center gap-1.5 text-[11px] font-mono text-[#173D36]/80 font-medium">
+                          <MapPin className="w-3.5 h-3.5 text-[#C5A46B] shrink-0" />
+                          <span>{departureLocation}</span>
+                        </div>
+
+                        <h3 className="text-xl sm:text-2xl font-serif font-bold text-[#173D36] leading-snug">
+                          <a
+                            href={pkgUrl}
+                            onClick={(e) => handleOpenCategoryPackage(e, pkg, pkgUrl)}
+                            className="hover:underline"
+                          >
+                            {pkg.title[currentLang]}
+                          </a>
+                        </h3>
+
+                        <p className="text-xs sm:text-sm text-[#4A5568] font-light leading-relaxed">
+                          {pkg.subtitle[currentLang]}
+                        </p>
+
+                        {/* Price & Applicable Tax Block Inside Card */}
+                        <div className="p-3.5 rounded-2xl bg-[#FAF8F2] border border-[#E2D2BB] space-y-1">
+                          <div className="text-sm sm:text-base font-mono font-bold text-[#173D36]">
+                            {pkg.id === 'day-tour-panama-city'
+                              ? dayTourRatesDisplay.headline
+                              : pkg.id === 'day-tour-port'
+                              ? dayTourRatesDisplay.portHeadline
+                              : pkg.priceHeadline[currentLang]}
+                          </div>
+                          {pkg.priceSubline && (
+                            <p className="text-[11px] font-mono text-[#53645E]">
+                              {pkg.id === 'day-tour-panama-city'
+                                ? dayTourRatesDisplay.subline
+                                : pkg.priceSubline[currentLang]}
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Key Verified Inclusions */}
+                        <div className="space-y-1.5 pt-1">
+                          <span className="text-[10px] font-mono uppercase tracking-widest text-[#C5A46B] font-semibold block">
+                            {isEs ? 'Incluye:' : 'Key Inclusions:'}
+                          </span>
+                          <ul className="space-y-1.5 text-xs text-[#2D3748] font-light">
+                            {pkg.included[currentLang].slice(0, 4).map((inc, idx) => (
+                              <li key={idx} className="flex items-start gap-2">
+                                <Check className="w-3.5 h-3.5 text-[#55B8B3] shrink-0 mt-0.5" />
+                                <span>{inc}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="px-5 sm:px-6 pb-5 sm:pb-6 pt-2 space-y-2.5 border-t border-[#F0E7D8]">
+                      <div className="flex flex-wrap items-center gap-2.5 pt-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenBooking(
+                              pkg.plannerCategory,
+                              pkg.plannerDayTourPackageId,
+                              pkg.plannerOvernightIslandId
+                            )
+                          }
+                          className="flex-1 min-w-[140px] min-h-[44px] py-2.5 px-4 rounded-xl bg-[#173D36] hover:bg-[#1f5047] text-white text-xs font-mono font-semibold uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                        >
+                          <Calendar className="w-3.5 h-3.5 text-[#C5A46B]" />
+                          <span>{pkg.kind === 'day-tour' ? (isEs ? 'Reservar' : 'Book Now') : isEs ? 'Consultar' : 'Request'}</span>
+                        </button>
+
+                        <a
+                          href={pkgUrl}
+                          onClick={(e) => handleOpenCategoryPackage(e, pkg, pkgUrl)}
+                          className="min-h-[44px] py-2.5 px-4 rounded-xl bg-[#FAF8F2] hover:bg-[#F0E7D8] border border-[#E2D2BB] text-[#173D36] text-xs font-mono font-semibold uppercase tracking-wider transition-colors flex items-center justify-center gap-1.5"
+                        >
+                          <span>{isEs ? 'Explorar Paquete' : 'Explore Package'}</span>
+                          <ArrowRight className="w-3.5 h-3.5 text-[#C5A46B]" />
+                        </a>
+                      </div>
+
+                      <div className="flex items-center justify-end">
+                        <SharePackageButton
+                          shareUrl={pkgShareUrl}
+                          packageTitle={pkg.title[currentLang]}
+                          currentLang={currentLang}
+                          variant="subtle"
+                        />
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Compact Tabbed Category Logistics & Traveler Guide */}
+        <section
+          id="itinerary"
+          className="bg-white border border-[#E2D2BB] rounded-3xl p-5 sm:p-8 shadow-xs space-y-6 scroll-mt-24 sm:scroll-mt-28"
+        >
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#E2D2BB] pb-4">
+            <div>
+              <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#C5A46B] font-semibold block">
+                {isEs ? 'Guía de la Categoría' : 'Category Logistics & Guide'}
               </span>
+              <h2 className="text-xl sm:text-2xl font-serif font-bold text-[#173D36]">
+                {isEs ? 'Detalles Prácticos e Itinerario' : 'Highlights, Schedule & Cash Fees'}
+              </h2>
+            </div>
+
+            <div
+              role="tablist"
+              aria-label={isEs ? 'Guía de categoría' : 'Category guide sections'}
+              className="flex items-center gap-1.5 overflow-x-auto max-w-full pb-0.5 scrollbar-none"
+            >
+              {[
+                { id: 'highlights' as const, label: isEs ? 'Destacados' : 'Highlights' },
+                { id: 'itinerary' as const, label: isEs ? 'Itinerario' : 'Itinerary' },
+                { id: 'inclusions' as const, label: isEs ? 'Incluye / Tasas' : 'Inclusions & Fees' },
+                { id: 'faq' as const, label: 'FAQ' },
+              ].map((tab) => {
+                const isTabActive = activeGuideTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    role="tab"
+                    type="button"
+                    aria-selected={isTabActive}
+                    onClick={() => setActiveGuideTab(tab.id)}
+                    className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-mono uppercase tracking-wider whitespace-nowrap shrink-0 transition-all cursor-pointer border ${
+                      isTabActive
+                        ? 'bg-[#173D36] text-white border-[#173D36] font-semibold'
+                        : 'bg-[#FAF8F2] text-[#53645E] border-[#E2D2BB] hover:border-[#C5A46B] hover:text-[#173D36]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
-        </div>
-      </section>
 
-      {/* 4. Experience Highlights Section */}
-      <main className="flex-1 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24 space-y-20 w-full">
-        {/* Section Header */}
-        <div className="text-center max-w-3xl mx-auto space-y-3">
-          <span className="text-xs font-mono uppercase tracking-[0.2em] text-[#C5A46B] font-semibold block">
-            {isEs ? 'Aspectos Destacados' : 'Experience Highlights'}
-          </span>
-          <h2 className="text-2xl sm:text-3xl md:text-4xl font-serif font-bold text-[#173D36]">
-            {isEs ? 'Por Qué Esta Experiencia es Única' : 'What Makes This Experience Special'}
-          </h2>
-          <p className="text-sm sm:text-base text-[#4A5568] leading-relaxed">
-            {isEs
-              ? 'Guna Yala es una comarca indígena autónoma protegida. Viaje con anfitriones nativos respetando las normas comarcales y la conservación marina.'
-              : 'Guna Yala is a self-governed indigenous territory. Travel with authentic native hosts supporting cultural preservation and coral stewardship.'}
-          </p>
-        </div>
-
-        {/* 4 Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
-          {currentContent.highlights.map((item, idx) => (
-            <div
-              key={idx}
-              className="bg-white border border-[#E2D2BB] rounded-2xl p-6 sm:p-8 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between space-y-4"
-            >
-              <div className="space-y-3">
-                <div className="w-10 h-10 rounded-xl bg-[#173D36]/10 text-[#173D36] flex items-center justify-center font-serif font-bold text-sm">
-                  0{idx + 1}
+          {activeGuideTab === 'highlights' && (
+            <div role="tabpanel" className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+              {currentContent.highlights.map((item, idx) => (
+                <div
+                  key={idx}
+                  className="bg-[#FAF8F2] border border-[#E2D2BB] rounded-2xl p-5 space-y-2"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-8 h-8 rounded-lg bg-[#173D36]/10 text-[#173D36] flex items-center justify-center font-serif font-bold text-xs shrink-0">
+                      0{idx + 1}
+                    </span>
+                    <h3 className="text-base sm:text-lg font-serif font-bold text-[#173D36]">
+                      {item.title}
+                    </h3>
+                  </div>
+                  <p className="text-xs sm:text-sm text-[#4A5568] leading-relaxed font-light">
+                    {item.desc}
+                  </p>
                 </div>
-                <h3 className="text-lg sm:text-xl font-serif font-bold text-[#173D36]">
-                  {item.title}
-                </h3>
-                <p className="text-xs sm:text-sm text-[#4A5568] leading-relaxed font-light">
-                  {item.desc}
+              ))}
+            </div>
+          )}
+
+          {activeGuideTab === 'itinerary' && (
+            <div role="tabpanel" className="space-y-5">
+              {currentContent.itinerary.map((step, idx) => (
+                <div key={idx} className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-6 border-l-2 border-[#C5A46B] pl-4 sm:pl-5 relative">
+                  <div className="w-2.5 h-2.5 rounded-full bg-[#C5A46B] absolute -left-[6px] top-1.5" />
+                  <div className="sm:w-44 shrink-0 font-mono text-xs font-semibold text-[#C5A46B] tracking-wider">
+                    {step.time}
+                  </div>
+                  <div className="space-y-1 flex-1">
+                    <h3 className="font-serif font-bold text-[#173D36] text-base">
+                      {step.title}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-[#4A5568] font-light leading-relaxed">
+                      {step.desc}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {activeGuideTab === 'inclusions' && (
+            <div role="tabpanel" className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="bg-[#FAF8F2] border border-emerald-600/30 rounded-2xl p-5 space-y-3">
+                <div className="flex items-center gap-2 border-b border-emerald-200/70 pb-2.5">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />
+                  <h3 className="text-base font-serif font-bold text-emerald-950">
+                    {isEs ? 'Qué Incluye el Paquete' : 'What is Included'}
+                  </h3>
+                </div>
+                <ul className="space-y-2 text-xs sm:text-sm text-[#2D3748]">
+                  {currentContent.included.map((item, idx) => (
+                    <li key={idx} className="flex items-start gap-2">
+                      <span className="text-emerald-700 font-bold">✓</span>
+                      <span className="leading-relaxed">{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="bg-[#FAF8F2] border border-amber-600/30 rounded-2xl p-5 space-y-3">
+                <div className="flex items-center gap-2 border-b border-amber-200/70 pb-2.5">
+                  <AlertCircle className="w-5 h-5 text-amber-700 shrink-0" />
+                  <h3 className="text-base font-serif font-bold text-amber-950">
+                    {isEs ? 'No Incluido · Pagos en Efectivo' : 'Excluded · Cash Payments on Site'}
+                  </h3>
+                </div>
+                <ul className="space-y-2 text-xs sm:text-sm text-[#2D3748]">
+                  {currentContent.excluded.map((item, idx) => (
+                    <li key={idx} className="flex items-start gap-2">
+                      <span className="text-amber-700 font-bold">•</span>
+                      <span className="leading-relaxed">{item}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="pt-2 border-t border-amber-200/60 text-[11px] text-amber-900/80 italic">
+                  {isEs
+                    ? 'Nota: En Guna Yala no hay cajeros automáticos ni terminales de tarjetas; lleve pasaporte físico original.'
+                    : 'Note: Zero ATMs or card terminals in Guna Yala; original physical passport is mandatory.'}
                 </p>
               </div>
             </div>
-          ))}
-        </div>
+          )}
 
-        {/* 5. Detailed Itinerary & Timeline */}
-        <section id="itinerary" className="bg-[#FAF8F5] border border-[#C5A46B]/40 rounded-3xl p-6 sm:p-10 md:p-12 space-y-8 scroll-mt-28">
-          <div className="space-y-2 border-b border-[#E2D2BB] pb-6">
-            <span className="text-xs font-mono uppercase tracking-widest text-[#0E3B2F] font-semibold block">
-              {isEs ? 'Logística y Cronograma' : 'Step-by-Step Logistics'}
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-serif font-bold text-[#0E3B2F]">
-              {isEs ? 'Itinerario de la Experiencia' : 'Experience Timeline & Itinerary'}
-            </h2>
-            <p className="text-xs sm:text-sm text-[#4A5568]">
-              {isEs
-                ? 'Detalle de horarios y traslados para asegurar una travesía cómoda, puntual y sin contratiempos.'
-                : 'Exact schedule and transfers coordinated to ensure a seamless, punctual Caribbean journey.'}
-            </p>
-          </div>
-
-          <div className="space-y-6">
-            {currentContent.itinerary.map((step, idx) => (
-              <div key={idx} className="flex flex-col sm:flex-row sm:items-start gap-4 sm:gap-6 border-l-2 border-[#C5A46B] pl-4 sm:pl-6 relative">
-                <div className="w-2.5 h-2.5 rounded-full bg-[#C5A46B] absolute -left-[6px] top-1.5" />
-                <div className="sm:w-44 shrink-0 font-mono text-xs font-semibold text-[#C5A46B] tracking-wider">
-                  {step.time}
-                </div>
-                <div className="space-y-1 flex-1">
-                  <h3 className="font-serif font-bold text-[#173D36] text-base">
-                    {step.title}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-[#4A5568] font-light leading-relaxed">
-                    {step.desc}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* 6. Inclusions vs Exclusions */}
-        <section className="space-y-8">
-          <div className="text-center max-w-2xl mx-auto space-y-2">
-            <h2 className="text-2xl sm:text-3xl font-serif font-bold text-[#173D36]">
-              {isEs ? 'Transparencia de Tarifas y Servicios' : 'Package Inclusions & Checkpoint Requirements'}
-            </h2>
-            <p className="text-xs sm:text-sm text-[#4A5568]">
-              {isEs
-                ? 'Conozca con total claridad qué incluye su paquete y qué importes se abonan en efectivo en el sitio.'
-                : 'Know exactly what is covered in your package and what fees are payable in cash on site.'}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
-            {/* Included */}
-            <div className="bg-white border-2 border-emerald-600/30 rounded-2xl p-6 sm:p-8 space-y-6 shadow-sm">
-              <div className="flex items-center gap-3 border-b border-emerald-100 pb-4">
-                <CheckCircle2 className="w-6 h-6 text-emerald-700 shrink-0" />
-                <h3 className="text-lg font-serif font-bold text-emerald-950">
-                  {isEs ? 'Qué Incluye el Paquete' : 'What is Included'}
-                </h3>
-              </div>
-              <ul className="space-y-3 text-xs sm:text-sm text-[#2D3748]">
-                {currentContent.included.map((item, idx) => (
-                  <li key={idx} className="flex items-start gap-2.5">
-                    <span className="text-emerald-700 font-bold">✓</span>
-                    <span className="leading-relaxed">{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            {/* Excluded & Checkpoint */}
-            <div className="bg-white border-2 border-amber-600/30 rounded-2xl p-6 sm:p-8 space-y-6 shadow-sm">
-              <div className="flex items-center gap-3 border-b border-amber-100 pb-4">
-                <AlertCircle className="w-6 h-6 text-amber-700 shrink-0" />
-                <h3 className="text-lg font-serif font-bold text-amber-950">
-                  {isEs ? 'No Incluido · Pagos en Efectivo' : 'Excluded · Cash Payments on Site'}
-                </h3>
-              </div>
-              <ul className="space-y-3 text-xs sm:text-sm text-[#2D3748]">
-                {currentContent.excluded.map((item, idx) => (
-                  <li key={idx} className="flex items-start gap-2.5">
-                    <span className="text-amber-700 font-bold">•</span>
-                    <span className="leading-relaxed">{item}</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="pt-2 border-t border-amber-100 text-[11px] text-amber-900/80 leading-relaxed italic">
-                {isEs
-                  ? '* Recordatorio: En la Comarca Guna Yala no existen cajeros automáticos ni terminales de tarjetas. El pasaporte físico original es obligatorio para la entrada.'
-                  : '* Mandatory Reminder: There are zero ATMs or card terminals in Guna Yala. Original physical passport is mandatory at the border checkpoint.'}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* 7. Frequently Asked Questions */}
-        <section className="space-y-8">
-          <div className="text-center max-w-2xl mx-auto space-y-2">
-            <span className="text-xs font-mono uppercase tracking-widest text-[#C5A46B] font-semibold">
-              FAQ
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-serif font-bold text-[#173D36]">
-              {isEs ? 'Preguntas Frecuentes de Viajeros' : 'Frequently Asked Questions'}
-            </h2>
-            <p className="text-xs sm:text-sm text-[#4A5568]">
-              {isEs ? 'Respuestas claras y honestas a las dudas habituales.' : 'Clear and honest answers to common traveler questions.'}
-            </p>
-          </div>
-
-          <div className="max-w-3xl mx-auto space-y-3">
-            {currentContent.faqs.map((faq, idx) => {
-              const isOpen = openFaqIndex === idx;
-              return (
-                <div
-                  key={idx}
-                  className="bg-white border border-[#E2D2BB] rounded-xl overflow-hidden transition-all duration-200"
-                >
-                  <button
-                    onClick={() => toggleFaq(idx)}
-                    className="w-full px-6 py-4 text-left flex items-center justify-between gap-4 font-serif font-bold text-sm sm:text-base text-[#173D36] hover:bg-[#FAF8F5] transition-colors cursor-pointer"
+          {activeGuideTab === 'faq' && (
+            <div role="tabpanel" className="space-y-2.5">
+              {currentContent.faqs.map((faq, idx) => {
+                const isOpen = openFaqIndex === idx;
+                return (
+                  <div
+                    key={idx}
+                    className="bg-[#FAF8F2] border border-[#E2D2BB] rounded-xl overflow-hidden"
                   >
-                    <span>{faq.q}</span>
-                    <ChevronDown className={`w-4 h-4 text-[#C5A46B] shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
-                  </button>
-                  {isOpen && (
-                    <div className="px-6 pb-5 pt-1 text-xs sm:text-sm text-[#4A5568] leading-relaxed border-t border-[#FAF8F2] font-light">
-                      {faq.a}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                    <button
+                      type="button"
+                      onClick={() => toggleFaq(idx)}
+                      className="w-full px-5 py-3.5 text-left flex items-center justify-between gap-4 font-serif font-bold text-sm text-[#173D36] hover:bg-white transition-colors cursor-pointer"
+                    >
+                      <span>{faq.q}</span>
+                      <ChevronDown className={`w-4 h-4 text-[#C5A46B] shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
+                    </button>
+                    {isOpen && (
+                      <div className="px-5 pb-4 pt-1 text-xs sm:text-sm text-[#4A5568] leading-relaxed border-t border-[#E2D2BB]/50 font-light">
+                        {faq.a}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </section>
 
-        {/* 8. Conversion Call to Action Banner */}
-        <section className="bg-gradient-to-r from-[#071722] via-[#0B2924] to-[#071722] text-[#FAF8F2] rounded-3xl p-8 sm:p-12 md:p-16 border-2 border-[#C5A46B] shadow-2xl space-y-6 text-center max-w-4xl mx-auto">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#C5A46B]/20 text-[11px] font-mono tracking-widest uppercase text-[#E2D2BB]">
-            <Sparkles className="w-3.5 h-3.5 text-[#C5A46B]" />
-            <span>{isEs ? 'Reserva Garantizada con Petra' : 'Guaranteed Booking with Petra'}</span>
+        {/* Compact Booking CTA & Other Categories Switcher */}
+        <section className="bg-gradient-to-r from-[#071722] via-[#0B2924] to-[#071722] text-[#FAF8F2] rounded-3xl p-6 sm:p-10 border-2 border-[#C5A46B] shadow-xl flex flex-col lg:flex-row items-center justify-between gap-6">
+          <div className="space-y-2 text-center lg:text-left max-w-xl">
+            <div className="inline-flex items-center gap-2 text-[11px] font-mono tracking-widest uppercase text-[#C8AC75]">
+              <Sparkles className="w-3.5 h-3.5 text-[#C5A46B]" />
+              <span>{isEs ? 'Coordinación Directa con Petra' : 'Direct Coordination with Petra'}</span>
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-serif font-normal text-white">
+              {isEs ? '¿Listo para Reservar San Blas?' : 'Ready to Plan Your San Blas Trip?'}
+            </h2>
+            <p className="text-xs sm:text-sm text-[#E2D2BB] font-light">
+              {isEs
+                ? 'Seleccione fechas y viajeros para iniciar su reserva o escríbanos directo por WhatsApp.'
+                : 'Select your travel dates and guests to reserve online or message Petra directly on WhatsApp.'}
+            </p>
           </div>
 
-          <h2 className="text-2xl sm:text-3xl md:text-4xl font-serif font-normal text-white max-w-2xl mx-auto leading-tight">
-            {isEs
-              ? 'Comience a Planificar su Viaje a Guna Yala'
-              : 'Begin Planning Your Unforgettable Guna Yala Journey'}
-          </h2>
-
-          <p className="text-xs sm:text-sm md:text-base text-[#E2D2BB] max-w-xl mx-auto font-light leading-relaxed">
-            {isEs
-              ? 'Complete el formulario con sus fechas y número de viajeros. Petra verificará la disponibilidad y le enviará los detalles oficiales de su cotización.'
-              : 'Submit your dates and group size. Petra will personally verify island capacity and provide your official itinerary quotation.'}
-          </p>
-
-          <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-4">
+          <div className="flex flex-col sm:flex-row items-center gap-3 shrink-0 w-full lg:w-auto">
             <button
+              type="button"
               onClick={handleOpenCategoryBooking}
-              className="w-full sm:w-auto px-8 py-3.5 bg-[#C5A46B] text-[#071722] text-xs sm:text-sm font-semibold uppercase tracking-wider rounded-xl hover:bg-[#d8b87d] transition-all duration-200 shadow-lg cursor-pointer flex items-center justify-center gap-2"
+              className="w-full sm:w-auto min-h-[44px] px-7 py-3 bg-[#C5A46B] text-[#071722] text-xs font-mono font-bold uppercase tracking-wider rounded-xl hover:bg-[#d8b87d] transition-all shadow-lg cursor-pointer flex items-center justify-center gap-2"
             >
               <Calendar className="w-4 h-4" />
               <span>{currentContent.ctaText}</span>
@@ -795,80 +1001,34 @@ export const LandingExperiencePage: React.FC<LandingExperiencePageProps> = ({
               href="https://wa.me/50764443649"
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full sm:w-auto px-6 py-3.5 bg-white/10 text-white text-xs sm:text-sm font-semibold uppercase tracking-wider rounded-xl hover:bg-white/15 transition-colors border border-[#C5A46B]/40 flex items-center justify-center gap-2"
+              className="w-full sm:w-auto min-h-[44px] px-5 py-3 bg-white/10 text-white text-xs font-mono uppercase tracking-wider rounded-xl hover:bg-white/15 transition-colors border border-[#C5A46B]/40 flex items-center justify-center gap-2"
             >
-              <span>WhatsApp: +507 6444-3649</span>
+              <span>WhatsApp</span>
             </a>
           </div>
         </section>
 
-        {/* 9. Cross-Navigation to Sibling Experiences */}
-        <section className="space-y-6 pt-4 border-t border-[#E2D2BB]">
-          <div className="space-y-1">
-            <span className="text-xs font-mono uppercase tracking-widest text-[#C5A46B] font-semibold">
-              {isEs ? 'Otras Formas de Viajar' : 'Other Ways to Experience Guna Yala'}
-            </span>
-            <h2 className="text-xl sm:text-2xl font-serif font-bold text-[#173D36]">
-              {isEs ? 'Explore Nuestras Otras Experiencias' : 'Explore Our Other Island Experiences'}
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Sibling 1 */}
-            <a
-              href={sibling1.url}
-              onClick={(e) => {
-                e.preventDefault();
-                window.history.pushState({}, '', sibling1.url);
-                window.dispatchEvent(new Event('popstate'));
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              className="bg-white border border-[#E2D2BB] hover:border-[#C5A46B] rounded-2xl p-6 shadow-sm hover:shadow-md transition-all flex items-center gap-4 group cursor-pointer"
-            >
-              <div className="w-20 h-20 rounded-xl overflow-hidden shrink-0 bg-[#071722]">
-                <img src={sibling1.img} alt={sibling1.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-              </div>
-              <div className="space-y-1 min-w-0 flex-1">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-[#C5A46B] font-semibold block">
-                  {isEs ? 'Ver Experiencia' : 'View Experience'}
-                </span>
-                <h3 className="font-serif font-bold text-base text-[#173D36] group-hover:text-[#C5A46B] transition-colors truncate">
-                  {sibling1.title}
-                </h3>
-                <p className="text-xs text-[#4A5568] line-clamp-2 font-light">
-                  {sibling1.desc}
-                </p>
-              </div>
-              <ArrowRight className="w-5 h-5 text-[#C5A46B] shrink-0 group-hover:translate-x-1 transition-transform" />
-            </a>
-
-            {/* Sibling 2 */}
-            <a
-              href={sibling2.url}
-              onClick={(e) => {
-                e.preventDefault();
-                window.history.pushState({}, '', sibling2.url);
-                window.dispatchEvent(new Event('popstate'));
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              className="bg-white border border-[#E2D2BB] hover:border-[#C5A46B] rounded-2xl p-6 shadow-sm hover:shadow-md transition-all flex items-center gap-4 group cursor-pointer"
-            >
-              <div className="w-20 h-20 rounded-xl overflow-hidden shrink-0 bg-[#071722]">
-                <img src={sibling2.img} alt={sibling2.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-              </div>
-              <div className="space-y-1 min-w-0 flex-1">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-[#C5A46B] font-semibold block">
-                  {isEs ? 'Ver Experiencia' : 'View Experience'}
-                </span>
-                <h3 className="font-serif font-bold text-base text-[#173D36] group-hover:text-[#C5A46B] transition-colors truncate">
-                  {sibling2.title}
-                </h3>
-                <p className="text-xs text-[#4A5568] line-clamp-2 font-light">
-                  {sibling2.desc}
-                </p>
-              </div>
-              <ArrowRight className="w-5 h-5 text-[#C5A46B] shrink-0 group-hover:translate-x-1 transition-transform" />
-            </a>
+        {/* Compact Cross-Navigation Bar */}
+        <section className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2 border-t border-[#E2D2BB] text-xs font-mono">
+          <span className="uppercase tracking-widest text-[#C5A46B] font-semibold">
+            {isEs ? 'Otras Categorías:' : 'Other Travel Styles:'}
+          </span>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {[sibling1, sibling2].map((sib) => (
+              <a
+                key={sib.url}
+                href={sib.url}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  navigateToCategoryOrPackageUrl(sib.url);
+                }}
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-white border border-[#E2D2BB] hover:border-[#C5A46B] text-[#173D36] font-semibold inline-flex items-center gap-2 transition-colors"
+              >
+                <span>{sib.title}</span>
+                <ArrowRight className="w-3.5 h-3.5 text-[#C5A46B]" />
+              </a>
+            ))}
           </div>
         </section>
       </main>

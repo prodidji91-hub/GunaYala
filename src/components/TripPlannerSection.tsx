@@ -40,7 +40,7 @@ export const TripPlannerSection: React.FC<TripPlannerProps> = ({
   }, [preSelectedCategory, preSelectedDayTourPackageId, preSelectedOvernightIslandId]);
 
   return (
-    <section id="planner" className="py-16 sm:py-24 bg-[#faf7f2] border-t border-[#ede4d5] scroll-mt-20">
+    <section id="planner" className="py-16 sm:py-24 bg-[#faf7f2] border-t border-[#ede4d5] scroll-mt-24 sm:scroll-mt-28">
       <div className="max-w-7xl mx-auto">
         {activePath === 'selector' && (
           <ExperienceSelector

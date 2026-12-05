@@ -17,7 +17,8 @@ import {
   generateVerifiedBookingConfirmationEmail,
   BookingEmailPayload,
 } from '../src/templates/emailTemplates.js';
-import { handler as bookingHandler } from '../netlify/functions/booking-request.js';
+import { handler as bookingHandler, getPanamaTodayISO } from '../netlify/functions/booking-request.js';
+import { addDaysToISODate } from '../src/utils/dayTripBooking.js';
 import { handler as queueHandler } from '../netlify/functions/process-email-queue.js';
 import scheduledDefaultHandler, {
   handler as scheduledHandler,
@@ -666,6 +667,9 @@ async function runEmailTests() {
       return createJsonResponse([], 200);
     }) as any;
 
+    const dynamicTargetDate = addDaysToISODate(getPanamaTodayISO(), 14);
+    const dynamicDepartureDate = addDaysToISODate(getPanamaTodayISO(), 16);
+
     const bookingRes = await bookingHandler({
       httpMethod: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -675,8 +679,8 @@ async function runEmailTests() {
         phone: '+507 6555-1234',
         bookingType: 'overnight',
         experienceTitle: 'San Blas Islands Overnight Stay',
-        targetDate: '2026-11-20',
-        departureDate: '2026-11-22',
+        targetDate: dynamicTargetDate,
+        departureDate: dynamicDepartureDate,
         adults: 2,
         children: 1,
         termsAccepted: true,

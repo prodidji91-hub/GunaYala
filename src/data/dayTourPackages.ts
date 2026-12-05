@@ -4,6 +4,8 @@ export interface DayTourPackageInfo {
   subtitle: { en: string; es: string };
   pricePerPerson: number;
   priceInCents: number;
+  taxRate: number;
+  taxPercent: number;
   includesTransport: boolean;
   duration: { en: string; es: string };
   highlights: { en: string[]; es: string[] };
@@ -13,15 +15,17 @@ export const DAY_TOUR_PACKAGES_CLIENT: Record<string, DayTourPackageInfo> = {
   'day-tour-panama-city': {
     id: 'day-tour-panama-city',
     title: {
-      en: 'Day Tour from Panama City (Full Day with 4x4 Transport)',
-      es: 'Pasadía desde Ciudad de Panamá (Completo con Traslado 4x4)',
+      en: 'San Blas Island Hopping Day Tour from Panama City',
+      es: 'Excursión de un Día a las Islas de San Blas desde Ciudad de Panamá',
     },
     subtitle: {
-      en: 'Includes round-trip 4x4 transport from Panama City, boat excursion, 2 islands, Natural Pool, and lunch.',
-      es: 'Incluye transporte 4x4 ida y vuelta desde Ciudad de Panamá, recorrido en lancha, 2 islas, Piscina Natural y almuerzo.',
+      en: 'Join our shared full-day adventure from Panama City and discover some of Guna Yala’s most beautiful destinations in just one day.',
+      es: 'Únase a nuestra aventura compartida de día completo desde Ciudad de Panamá y descubra algunos de los destinos más hermosos de Guna Yala en un solo día.',
     },
-    pricePerPerson: 142.0,
-    priceInCents: 14200,
+    pricePerPerson: 145.0,
+    priceInCents: 14500,
+    taxRate: 0.07,
+    taxPercent: 7,
     includesTransport: true,
     duration: {
       en: 'Full Day (approx. 5:00 AM – 7:00 PM return)',
@@ -29,16 +33,18 @@ export const DAY_TOUR_PACKAGES_CLIENT: Record<string, DayTourPackageInfo> = {
     },
     highlights: {
       en: [
-        'Roundtrip shared 4x4 SUV hotel pickup & dropoff in Panama City',
-        'Motorboat excursion to 2-3 pristine coral islands & Natural Pool',
-        'Traditional fresh lunch (fish or chicken with coconut rice) & 1 drink',
-        'Snorkeling equipment and experienced local Guna guide',
+        'Shared round-trip transportation by 4x4 between Panama City and Guna Yala Port',
+        'Pickup and drop-off at your hotel, Airbnb or residence within Panama City',
+        'Shared island-hopping boat tour visiting two islands and the Natural Pool',
+        'Typical island lunch with one drink (soda, water or beer)',
+        'Snorkeling equipment, beach taxes, and local Guna guide included',
       ],
       es: [
-        'Traslado 4x4 compartido ida y vuelta desde hoteles en Ciudad de Panamá',
-        'Excursión en lancha a 2-3 islas de coral y Piscina Natural',
-        'Almuerzo tradicional fresco (pescado o pollo con arroz con coco) y bebida',
-        'Equipo de snorkel y guía local guna experimentado',
+        'Transporte compartido de ida y vuelta en 4x4 entre Ciudad de Panamá y el puerto de Guna Yala',
+        'Recogida y retorno en su hotel, Airbnb o residencia dentro de Ciudad de Panamá',
+        'Excursión compartida en lancha visitando dos islas y la Piscina Natural',
+        'Almuerzo típico de la isla con una bebida (refresco, agua o cerveza)',
+        'Equipo de snorkel, impuestos de playa y guía local guna incluidos',
       ],
     },
   },
@@ -54,6 +60,8 @@ export const DAY_TOUR_PACKAGES_CLIENT: Record<string, DayTourPackageInfo> = {
     },
     pricePerPerson: 69.0,
     priceInCents: 6900,
+    taxRate: 0,
+    taxPercent: 0,
     includesTransport: false,
     duration: {
       en: 'Port Excursion (Meet at Cartí Port by 8:30 AM)',

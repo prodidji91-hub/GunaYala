@@ -110,4 +110,240 @@
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
+
+  <!-- Individual Package Pages (EN + ES) -->
+  <url>
+    <loc>https://gunayalapanama.com/san-blas-day-trips/panama-city</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-day-trips/panama-city" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-day-trips/panama-city" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-day-trips/panama-city" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gunayalapanama.com/es/san-blas-day-trips/panama-city</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-day-trips/panama-city" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-day-trips/panama-city" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-day-trips/panama-city" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gunayalapanama.com/san-blas-day-trips/carti-port</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-day-trips/carti-port" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-day-trips/carti-port" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-day-trips/carti-port" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gunayalapanama.com/es/san-blas-day-trips/carti-port</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-day-trips/carti-port" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-day-trips/carti-port" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-day-trips/carti-port" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gunayalapanama.com/san-blas-overnight-stays/chichime-grande</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-overnight-stays/chichime-grande" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-overnight-stays/chichime-grande" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-overnight-stays/chichime-grande" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gunayalapanama.com/es/san-blas-overnight-stays/chichime-grande</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-overnight-stays/chichime-grande" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-overnight-stays/chichime-grande" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-overnight-stays/chichime-grande" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gunayalapanama.com/san-blas-overnight-stays/chichime-chico</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-overnight-stays/chichime-chico" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-overnight-stays/chichime-chico" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-overnight-stays/chichime-chico" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gunayalapanama.com/es/san-blas-overnight-stays/chichime-chico</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-overnight-stays/chichime-chico" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-overnight-stays/chichime-chico" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-overnight-stays/chichime-chico" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gunayalapanama.com/san-blas-overnight-stays/guasirdub</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-overnight-stays/guasirdub" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-overnight-stays/guasirdub" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-overnight-stays/guasirdub" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gunayalapanama.com/es/san-blas-overnight-stays/guasirdub</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-overnight-stays/guasirdub" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-overnight-stays/guasirdub" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-overnight-stays/guasirdub" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gunayalapanama.com/san-blas-overnight-stays/perro-chico</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-overnight-stays/perro-chico" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-overnight-stays/perro-chico" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-overnight-stays/perro-chico" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gunayalapanama.com/es/san-blas-overnight-stays/perro-chico</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-overnight-stays/perro-chico" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-overnight-stays/perro-chico" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-overnight-stays/perro-chico" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gunayalapanama.com/san-blas-overnight-stays/franklin-island</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-overnight-stays/franklin-island" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-overnight-stays/franklin-island" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-overnight-stays/franklin-island" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gunayalapanama.com/es/san-blas-overnight-stays/franklin-island</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-overnight-stays/franklin-island" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-overnight-stays/franklin-island" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-overnight-stays/franklin-island" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gunayalapanama.com/san-blas-overnight-stays/yansailadub</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-overnight-stays/yansailadub" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-overnight-stays/yansailadub" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-overnight-stays/yansailadub" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gunayalapanama.com/es/san-blas-overnight-stays/yansailadub</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-overnight-stays/yansailadub" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-overnight-stays/yansailadub" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-overnight-stays/yansailadub" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gunayalapanama.com/san-blas-overnight-stays/nurdub-community</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-overnight-stays/nurdub-community" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-overnight-stays/nurdub-community" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-overnight-stays/nurdub-community" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gunayalapanama.com/es/san-blas-overnight-stays/nurdub-community</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-overnight-stays/nurdub-community" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-overnight-stays/nurdub-community" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-overnight-stays/nurdub-community" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gunayalapanama.com/san-blas-overnight-stays/multi-day-expedition</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-overnight-stays/multi-day-expedition" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-overnight-stays/multi-day-expedition" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-overnight-stays/multi-day-expedition" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gunayalapanama.com/es/san-blas-overnight-stays/multi-day-expedition</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-overnight-stays/multi-day-expedition" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-overnight-stays/multi-day-expedition" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-overnight-stays/multi-day-expedition" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gunayalapanama.com/san-blas-sailing/monohull-charter</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-sailing/monohull-charter" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-sailing/monohull-charter" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-sailing/monohull-charter" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gunayalapanama.com/es/san-blas-sailing/monohull-charter</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-sailing/monohull-charter" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-sailing/monohull-charter" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-sailing/monohull-charter" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gunayalapanama.com/san-blas-sailing/catamaran-charter</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-sailing/catamaran-charter" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-sailing/catamaran-charter" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-sailing/catamaran-charter" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gunayalapanama.com/es/san-blas-sailing/catamaran-charter</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-sailing/catamaran-charter" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-sailing/catamaran-charter" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-sailing/catamaran-charter" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gunayalapanama.com/san-blas-sailing/private-custom</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-sailing/private-custom" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-sailing/private-custom" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-sailing/private-custom" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gunayalapanama.com/es/san-blas-sailing/private-custom</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-sailing/private-custom" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-sailing/private-custom" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-sailing/private-custom" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
 </urlset>

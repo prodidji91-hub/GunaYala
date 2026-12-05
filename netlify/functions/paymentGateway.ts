@@ -8,6 +8,8 @@ import {
   PagueloFacilLinkDaemonRequest,
   PagueloFacilLinkDaemonResponse,
 } from '../../src/types/payment.js';
+import { calculateSeasonalDayTourPricing } from '../../src/utils/seasonalPricing.js';
+import { GlobalSeasonalPricingConfig } from '../../src/data/seasonalPricing.js';
 
 /**
  * Universal Payment Gateway Adapter Contract
@@ -27,15 +29,17 @@ export interface DayTripPackageDefinition {
   childRate: number;
   priceInCents: number;
   childPriceInCents: number;
+  taxRate: number;
+  taxPercent: number;
   includesTransport: boolean;
   minTravelers: number;
   maxTravelers: number;
 }
 
 /**
- * Official Day Tour Packages confirmed from website data (TheIslands.tsx & TermsAndConditionsPage.tsx)
- * - Panama City Day Tour: $142.00 USD (14,200 integer cents) per person with round-trip 4x4 overland transfer.
- * - Port Cartí Day Tour: $69.00 USD (6,900 integer cents) per person for maritime boat tour from Cartí port.
+ * Official Day Tour Packages confirmed by Petra
+ * - Panama City Day Tour: $145.00 USD (14,500 integer cents) per person + 7% tax with round-trip 4x4 overland transfer.
+ * - Port Cartí Day Tour: $69.00 USD (6,900 integer cents) per person (0% tax) for maritime boat tour from Cartí port.
  * Never invent prices or alter official rates without approval.
  */
 export const DAY_TOUR_PACKAGES: Record<string, DayTripPackageDefinition> = {
@@ -45,10 +49,12 @@ export const DAY_TOUR_PACKAGES: Record<string, DayTripPackageDefinition> = {
       en: 'Day Tour from Panama City (Full Day with 4x4 Transport)',
       es: 'Pasadía desde Ciudad de Panamá (Completo con Traslado 4x4)',
     },
-    adultRate: 142.0,
-    childRate: 142.0,
-    priceInCents: 14200,
-    childPriceInCents: 14200,
+    adultRate: 145.0,
+    childRate: 145.0,
+    priceInCents: 14500,
+    childPriceInCents: 14500,
+    taxRate: 0.07,
+    taxPercent: 7,
     includesTransport: true,
     minTravelers: 1,
     maxTravelers: 14,
@@ -63,6 +69,8 @@ export const DAY_TOUR_PACKAGES: Record<string, DayTripPackageDefinition> = {
     childRate: 69.0,
     priceInCents: 6900,
     childPriceInCents: 6900,
+    taxRate: 0,
+    taxPercent: 0,
     includesTransport: false,
     minTravelers: 1,
     maxTravelers: 14,
@@ -94,7 +102,9 @@ export function calculateAuthoritativeDayTripAmount(
   adults: number,
   children = 0,
   packageIdOrConfig?: string | DayTripPricingConfig,
-  maybeConfig?: DayTripPricingConfig
+  maybeConfig?: DayTripPricingConfig | string,
+  maybeTravelDateISO?: string | null,
+  seasonalPricingConfig?: GlobalSeasonalPricingConfig
 ): {
   valid: boolean;
   isApproved: boolean;
@@ -108,9 +118,19 @@ export function calculateAuthoritativeDayTripAmount(
     children: number;
     ratePerAdult: number;
     ratePerChild: number;
+    subtotal: number;
+    subtotalInCents: number;
+    taxPercent: number;
+    taxAmount: number;
+    taxInCents: number;
     onlineTotal: number;
     onlineTotalInCents: number;
     localFeesNotice: string;
+    isHighSeason?: boolean;
+    seasonType?: 'normal' | 'high';
+    seasonName?: { en: string; es: string } | null;
+    travelDateISO?: string | null;
+    configVersion?: string;
   };
   error?: string;
 } {
@@ -129,8 +149,16 @@ export function calculateAuthoritativeDayTripAmount(
   const isOverrideConfig = typeof packageIdOrConfig === 'object' && packageIdOrConfig !== null;
   const overrideConfig: DayTripPricingConfig | undefined = isOverrideConfig
     ? (packageIdOrConfig as DayTripPricingConfig)
-    : maybeConfig;
+    : typeof maybeConfig === 'object' && maybeConfig !== null
+    ? (maybeConfig as DayTripPricingConfig)
+    : undefined;
   const requestedPackageId = typeof packageIdOrConfig === 'string' ? packageIdOrConfig : undefined;
+  const travelDateISO =
+    typeof maybeTravelDateISO === 'string'
+      ? maybeTravelDateISO
+      : typeof maybeConfig === 'string'
+      ? maybeConfig
+      : undefined;
 
   // 1. If custom overrideConfig is explicitly provided (e.g. Test 12)
   if (overrideConfig) {
@@ -148,8 +176,10 @@ export function calculateAuthoritativeDayTripAmount(
     const childRate = overrideConfig.childRate ?? adultRate;
     const adultCents = Math.round(adults * adultRate * 100);
     const childCents = Math.round(children * childRate * 100);
-    const totalCents = adultCents + childCents;
-    const totalDollars = Number((totalCents / 100).toFixed(2));
+    const subtotalInCents = adultCents + childCents;
+    const subtotalDollars = Number((subtotalInCents / 100).toFixed(2));
+    const totalCents = subtotalInCents;
+    const totalDollars = subtotalDollars;
     return {
       valid: true,
       isApproved: true,
@@ -162,6 +192,11 @@ export function calculateAuthoritativeDayTripAmount(
         children,
         ratePerAdult: adultRate,
         ratePerChild: childRate,
+        subtotal: subtotalDollars,
+        subtotalInCents,
+        taxPercent: 0,
+        taxAmount: 0,
+        taxInCents: 0,
         onlineTotal: totalDollars,
         onlineTotalInCents: totalCents,
         localFeesNotice: 'Local Comarca taxes payable in cash on site.',
@@ -172,26 +207,43 @@ export function calculateAuthoritativeDayTripAmount(
   // 2. If a specific official package is requested by ID
   if (requestedPackageId && DAY_TOUR_PACKAGES[requestedPackageId]) {
     const pkg = DAY_TOUR_PACKAGES[requestedPackageId];
-    const adultCents = adults * pkg.priceInCents;
-    const childCents = children * pkg.childPriceInCents;
-    const totalCents = adultCents + childCents;
-    const totalDollars = Number((totalCents / 100).toFixed(2));
+    const seasonalCalc = calculateSeasonalDayTourPricing({
+      packageId: requestedPackageId,
+      adults,
+      children,
+      travelDateISO,
+      config: seasonalPricingConfig,
+    });
+    const localFeesNotice = pkg.includesTransport
+      ? 'Guna Yala checkpoint entrance fee ($22 USD foreign visitors aged 10+, $7 USD Panamanian citizens and legal residents aged 10+, children under 10 free) payable locally in cash USD. Includes applicable port fee for shared transportation tours.'
+      : 'Guna Yala entrance fee ($22 USD foreign visitors aged 10+, $7 USD Panamanian citizens and legal residents aged 10+) and local port/vehicle fees payable locally upon arrival in cash USD (not charged online).';
+
     return {
       valid: true,
       isApproved: true,
       packageId: pkg.id,
-      amount: totalDollars,
-      amountInCents: totalCents,
+      amount: seasonalCalc.onlineTotal,
+      amountInCents: seasonalCalc.onlineTotalCents,
       currency: 'USD',
       breakdown: {
         packageName: pkg.title.en,
-        adults,
-        children,
-        ratePerAdult: pkg.adultRate,
-        ratePerChild: pkg.childRate,
-        onlineTotal: totalDollars,
-        onlineTotalInCents: totalCents,
-        localFeesNotice: 'Guna Yala entrance fee ($20/person foreign, $5/person resident) and Cartí port tax ($2-$3/person) payable locally upon arrival in cash USD (not charged online).',
+        adults: seasonalCalc.adults,
+        children: seasonalCalc.children,
+        ratePerAdult: seasonalCalc.ratePerPerson,
+        ratePerChild: seasonalCalc.ratePerPerson,
+        subtotal: seasonalCalc.subtotal,
+        subtotalInCents: seasonalCalc.subtotalCents,
+        taxPercent: seasonalCalc.taxPercent,
+        taxAmount: seasonalCalc.taxAmount,
+        taxInCents: seasonalCalc.taxCents,
+        onlineTotal: seasonalCalc.onlineTotal,
+        onlineTotalInCents: seasonalCalc.onlineTotalCents,
+        localFeesNotice,
+        isHighSeason: seasonalCalc.isHighSeason,
+        seasonType: seasonalCalc.seasonType,
+        seasonName: seasonalCalc.seasonName,
+        travelDateISO: seasonalCalc.travelDateISO,
+        configVersion: seasonalCalc.configVersion,
       },
     };
   }
@@ -212,8 +264,10 @@ export function calculateAuthoritativeDayTripAmount(
   const childRate = envConfig.childRate ?? envConfig.adultRate;
   const adultCents = Math.round(adults * envConfig.adultRate * 100);
   const childCents = Math.round(children * childRate * 100);
-  const totalCents = adultCents + childCents;
-  const totalDollars = Number((totalCents / 100).toFixed(2));
+  const subtotalInCents = adultCents + childCents;
+  const subtotalDollars = Number((subtotalInCents / 100).toFixed(2));
+  const totalCents = subtotalInCents;
+  const totalDollars = subtotalDollars;
 
   return {
     valid: true,
@@ -227,6 +281,11 @@ export function calculateAuthoritativeDayTripAmount(
       children,
       ratePerAdult: envConfig.adultRate,
       ratePerChild: childRate,
+      subtotal: subtotalDollars,
+      subtotalInCents,
+      taxPercent: 0,
+      taxAmount: 0,
+      taxInCents: 0,
       onlineTotal: totalDollars,
       onlineTotalInCents: totalCents,
       localFeesNotice: 'Local Comarca taxes payable in cash on site.',

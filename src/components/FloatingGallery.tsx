@@ -781,7 +781,7 @@ export const FloatingGallery: React.FC<FloatingGalleryProps> = ({ currentLang, o
       id="floating-gallery"
       role="region"
       aria-label={isEs ? 'Galería Visual Flotante de San Blas' : 'San Blas Floating Visual Gallery'}
-      className="py-20 md:py-32 bg-[#FAF8F2] border-t border-[#E2D2BB] relative overflow-hidden select-none scroll-mt-20"
+      className="py-20 md:py-32 bg-[#FAF8F2] border-t border-[#E2D2BB] relative overflow-hidden select-none scroll-mt-24 sm:scroll-mt-28"
     >
       {/* Editorial Header */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-20 mb-10 md:mb-14">

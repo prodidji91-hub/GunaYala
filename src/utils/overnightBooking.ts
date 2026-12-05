@@ -1,6 +1,12 @@
 import { Language } from '../types';
 import { ISLAND_PACKAGES, IslandPackageDetail } from '../data/islandPackages';
 import { EXPERIENCES_DATA } from '../data/experiences';
+import {
+  BookingRulesConfiguration,
+  DEFAULT_BOOKING_RULES_CONFIG,
+  evaluateDateSelectability,
+  evaluatePartySize,
+} from './bookingRules';
 
 export interface AccommodationOption {
   id: string;
@@ -319,6 +325,7 @@ export function buildOvernightBookingRequestPayload(draft: OvernightSubmissionDr
   return {
     idempotencyKey: draft.idempotencyKey.trim(),
     bookingType: 'overnight' as const,
+    packageId: pkg.id,
     customerName: draft.customerName.trim(),
     customerEmail: draft.customerEmail.trim().toLowerCase(),
     customerPhone: draft.customerPhone.trim(),
@@ -386,6 +393,9 @@ export function validateOvernightInquiry(params: {
   termsAccepted: boolean;
   customerLanguage: Language;
   todayISO?: string;
+  packageId?: string | null;
+  bookingRulesConfig?: BookingRulesConfiguration;
+  now?: Date;
 }): OvernightValidationResult {
   const isEs = params.customerLanguage === 'es';
   const fieldErrors: { [key: string]: string } = {};
@@ -394,7 +404,8 @@ export function validateOvernightInquiry(params: {
   const trimmedEmail = params.email.trim();
   const trimmedPhone = params.phone.trim();
   const trimmedDate = params.targetDate.trim();
-  const todayISO = params.todayISO || getPanamaTodayDateISO();
+  const todayISO = params.todayISO || getPanamaTodayDateISO(params.now);
+  const rulesConfig = params.bookingRulesConfig || DEFAULT_BOOKING_RULES_CONFIG;
 
   if (!trimmedName) {
     fieldErrors.fullName = isEs ? 'Ingrese su nombre completo.' : 'Please enter your full name.';
@@ -420,6 +431,21 @@ export function validateOvernightInquiry(params: {
       fieldErrors.targetDate = isEs
         ? 'La fecha de viaje no puede estar en el pasado.'
         : 'Target travel date cannot be in the past.';
+    } else {
+      const dateRuleEval = evaluateDateSelectability(
+        trimmedDate,
+        'overnight',
+        rulesConfig,
+        params.now || new Date(),
+        params.packageId
+      );
+      if (!dateRuleEval.isSelectable) {
+        fieldErrors.targetDate = dateRuleEval.reasonText
+          ? dateRuleEval.reasonText[params.customerLanguage]
+          : isEs
+          ? 'La fecha seleccionada no está disponible.'
+          : 'The selected date is not available.';
+      }
     }
   }
 
@@ -428,6 +454,22 @@ export function validateOvernightInquiry(params: {
     fieldErrors.travelers = isEs
       ? 'Debe incluir al menos 1 viajero.'
       : 'At least 1 traveler is required.';
+  } else {
+    const partyEval = evaluatePartySize(
+      params.adults,
+      params.children,
+      'overnight',
+      rulesConfig,
+      trimmedDate || undefined,
+      params.packageId
+    );
+    if (!partyEval.valid) {
+      fieldErrors.travelers = partyEval.message
+        ? partyEval.message[params.customerLanguage]
+        : isEs
+        ? 'El número de viajeros supera el límite permitido.'
+        : 'Party size exceeds the maximum allowed per booking.';
+    }
   }
 
   if (!params.termsAccepted) {

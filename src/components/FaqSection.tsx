@@ -34,7 +34,7 @@ export const FaqSection: React.FC<FaqSectionProps> = ({ currentLang }) => {
   ];
 
   return (
-    <section id="faq" className="py-24 sm:py-32 bg-[#FAF8F2] border-b border-[#E2D2BB] text-[#173D36] scroll-mt-20">
+    <section id="faq" className="py-24 sm:py-32 bg-[#FAF8F2] border-b border-[#E2D2BB] text-[#173D36] scroll-mt-24 sm:scroll-mt-28">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Section Header */}

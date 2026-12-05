@@ -59,13 +59,7 @@ export const ExperienceBookingModal: React.FC<ExperienceBookingModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setActivePath(getInitialPathFromCategory());
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = 'unset';
     }
-    return () => {
-      document.body.style.overflow = 'unset';
-    };
   }, [isOpen, initialPath, initialCategory, initialDayTourPackageId, initialOvernightIslandId]);
 
   // Handle escape key
@@ -85,68 +79,75 @@ export const ExperienceBookingModal: React.FC<ExperienceBookingModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-[#06121e]/85 backdrop-blur-md flex flex-col justify-start animate-fadeIn"
+      className="fixed inset-0 z-[80] overflow-y-auto overscroll-contain bg-[#06121e]/85 backdrop-blur-md flex flex-col justify-start animate-fadeIn"
     >
       {/* Top Floating App Bar */}
-      <header className="sticky top-0 z-20 w-full bg-[#faf7f2]/95 backdrop-blur-md border-b border-[#e5dccb] px-4 sm:px-8 py-3.5 flex items-center justify-between shadow-xs">
-        <div className="flex items-center gap-3">
-          {activePath !== 'selector' && (
-            <button
-              onClick={() => setActivePath('selector')}
-              className="p-1.5 -ml-1 text-[#475569] hover:text-[#06121e] rounded-lg hover:bg-[#ede5d6] transition-colors"
-              title={isEs ? 'Volver a Selección' : 'Back to Selection'}
-            >
-              <ArrowLeft className="w-5 h-5" />
-            </button>
-          )}
+      <header className="sticky top-0 z-20 w-full bg-[#faf7f2]/95 backdrop-blur-md border-b border-[#e5dccb] px-4 sm:px-6 lg:px-8 py-3.5 shadow-xs">
+        <div className="max-w-[1160px] mx-auto flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            {activePath !== 'selector' && (
+              <button
+                type="button"
+                onClick={() => setActivePath('selector')}
+                className="min-h-[44px] min-w-[44px] p-2 -ml-1 text-[#475569] hover:text-[#06121e] rounded-xl hover:bg-[#ede5d6] transition-colors flex items-center justify-center cursor-pointer"
+                title={isEs ? 'Volver a Selección' : 'Back to Selection'}
+                aria-label={isEs ? 'Volver a Selección' : 'Back to Selection'}
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+            )}
 
-          <div>
-            <span className="text-[10px] font-mono tracking-[0.25em] uppercase text-[#0e7490] block">
-              GUNA YALA PANAMA TRAVEL
-            </span>
-            <span className="text-sm font-display font-medium text-[#06121e]">
-              {isEs ? 'Planificador de Viaje' : 'Trip Planning & Booking'}
-            </span>
-          </div>
-        </div>
-
-        {/* Right Actions: Lang Switcher & Close */}
-        <div className="flex items-center gap-4">
-          <div className="hidden sm:flex items-center gap-1 bg-[#ede5d6]/70 border border-[#dcd2be] rounded-full p-0.5 text-xs font-mono tracking-wider">
-            <button
-              onClick={() => onLanguageChange('en')}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full transition-all ${
-                currentLang === 'en'
-                  ? 'font-bold text-[#06121e] bg-white border border-[#dcd2be] shadow-xs'
-                  : 'text-[#64748b] hover:text-[#06121e]'
-              }`}
-              title="English (US)"
-            >
-              <FlagUS className="w-3.5 h-2.5" />
-              <span>EN</span>
-            </button>
-            <span className="text-[#cbd5e1] text-[10px]">|</span>
-            <button
-              onClick={() => onLanguageChange('es')}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full transition-all ${
-                currentLang === 'es'
-                  ? 'font-bold text-[#06121e] bg-white border border-[#dcd2be] shadow-xs'
-                  : 'text-[#64748b] hover:text-[#06121e]'
-              }`}
-              title="Español (Panamá)"
-            >
-              <FlagPanama className="w-3.5 h-2.5" />
-              <span>ES</span>
-            </button>
+            <div>
+              <span className="text-[10px] font-mono tracking-[0.25em] uppercase text-[#0e7490] block font-semibold">
+                GUNA YALA PANAMA TRAVEL
+              </span>
+              <span className="text-sm font-display font-medium text-[#06121e]">
+                {isEs ? 'Planificador de Viaje' : 'Trip Planning & Booking'}
+              </span>
+            </div>
           </div>
 
-          <button
-            onClick={onClose}
-            className="p-2 rounded-full text-[#475569] hover:text-[#06121e] hover:bg-[#ede5d6] transition-colors"
-            aria-label="Close booking planner"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          {/* Right Actions: Lang Switcher & Close */}
+          <div className="flex items-center gap-3 sm:gap-4">
+            <div className="hidden sm:flex items-center gap-1 bg-[#ede5d6]/70 border border-[#dcd2be] rounded-full p-0.5 text-xs font-mono tracking-wider">
+              <button
+                type="button"
+                onClick={() => onLanguageChange('en')}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full transition-all cursor-pointer ${
+                  currentLang === 'en'
+                    ? 'font-bold text-[#06121e] bg-white border border-[#dcd2be] shadow-xs'
+                    : 'text-[#64748b] hover:text-[#06121e]'
+                }`}
+                title="English (US)"
+              >
+                <FlagUS className="w-3.5 h-2.5" />
+                <span>EN</span>
+              </button>
+              <span className="text-[#cbd5e1] text-[10px]">|</span>
+              <button
+                type="button"
+                onClick={() => onLanguageChange('es')}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full transition-all cursor-pointer ${
+                  currentLang === 'es'
+                    ? 'font-bold text-[#06121e] bg-white border border-[#dcd2be] shadow-xs'
+                    : 'text-[#64748b] hover:text-[#06121e]'
+                }`}
+                title="Español (Panamá)"
+              >
+                <FlagPanama className="w-3.5 h-2.5" />
+                <span>ES</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[44px] min-w-[44px] p-2.5 rounded-full text-[#475569] hover:text-[#06121e] hover:bg-[#ede5d6] transition-colors flex items-center justify-center cursor-pointer"
+              aria-label="Close booking planner"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
       </header>
 

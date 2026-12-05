@@ -1,170 +1,519 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Language, Experience, ExperienceCategory } from '../types';
-import { TRANSLATIONS } from '../data/translations';
-import { EXPERIENCES_DATA } from '../data/experiences';
-import { VisualAsset } from '../pictures';
-import { Clock, Users, ArrowUpRight, Sparkles, Calendar } from 'lucide-react';
+import {
+  PackageRouteEntry,
+  getPackageUrl,
+  getPackagesByParentCategory,
+} from '../data/packageRoutes';
+import { LandingExperienceType } from '../utils/landingRoutes';
+import { SharePackageButton } from './SharePackageButton';
+import {
+  AuthoritativeTravelConfigState,
+  useAuthoritativeTravelConfig,
+} from '../hooks/useAuthoritativeTravelConfig';
+import { getDayTourPublicRateDisplay } from '../services/seasonalPricingService';
+import {
+  Anchor,
+  ArrowRight,
+  Calendar,
+  Check,
+  Clock,
+  Compass,
+  MapPin,
+  Moon,
+  Sparkles,
+  Sun,
+} from 'lucide-react';
 
 interface ExperienceCatalogProps {
   currentLang: Language;
-  onOpenDetails: (experience: Experience) => void;
-  onInquireExperience: (category: ExperienceCategory) => void;
+  activeCategory: LandingExperienceType;
+  onSelectCategory: (category: LandingExperienceType) => void;
+  onOpenPackage: (pkg: PackageRouteEntry) => void;
+  onOpenDetails?: (experience: Experience) => void;
+  onNavigateToUrl: (url: string) => void;
+  onInquireExperience: (
+    category: ExperienceCategory,
+    dayTourPackageId?: 'day-tour-panama-city' | 'day-tour-port',
+    overnightIslandId?: string
+  ) => void;
+  travelConfigOverride?: Partial<AuthoritativeTravelConfigState>;
 }
 
 export const ExperienceCatalog: React.FC<ExperienceCatalogProps> = ({
   currentLang,
-  onOpenDetails,
+  activeCategory,
+  onSelectCategory,
+  onOpenPackage,
+  onNavigateToUrl,
   onInquireExperience,
+  travelConfigOverride,
 }) => {
-  const t = TRANSLATIONS[currentLang];
-  const [activeFilter, setActiveFilter] = useState<'all' | ExperienceCategory>('all');
+  const isEs = currentLang === 'es';
+  const travelConfig = useAuthoritativeTravelConfig({
+    loadPricing: true,
+    loadBookingRules: false,
+    stateOverride: travelConfigOverride,
+  });
+  const dayTourRatesDisplay = getDayTourPublicRateDisplay({
+    lang: currentLang,
+    persistentPricingEnabled: travelConfig.persistentPricingEnabled,
+    isLoadingPricing: travelConfig.isLoadingPricing,
+    pricingUnavailable: travelConfig.pricingUnavailable || travelConfig.pricingMismatch,
+    pricingConfig: travelConfig.pricingConfig,
+  });
 
-  const filteredExperiences =
-    activeFilter === 'all'
-      ? EXPERIENCES_DATA
-      : EXPERIENCES_DATA.filter((e) => e.category === activeFilter);
+  const dayTourPackages = getPackagesByParentCategory('day-trips');
+  const overnightPackages = getPackagesByParentCategory('overnight-stays');
+  const sailingPackages = getPackagesByParentCategory('sailing');
 
-  const filterTabs: { id: 'all' | ExperienceCategory; label: string }[] = [
-    { id: 'all', label: t.catalog.filterAll },
-    { id: 'day-trip', label: t.catalog.filterDay },
-    { id: 'overnight', label: t.catalog.filterOvernight },
-    { id: 'multi-day', label: t.catalog.filterMultiDay },
-    { id: 'private-custom', label: t.catalog.filterPrivate },
-    { id: 'sailing', label: t.catalog.filterSailing },
-    { id: 'catamaran', label: t.catalog.filterCatamaran },
-  ];
+  const categoryMeta: Record<
+    LandingExperienceType,
+    {
+      url: string;
+      eyebrow: string;
+      title: string;
+      subtitle: string;
+      packages: PackageRouteEntry[];
+      guideLabel: string;
+    }
+  > = {
+    'day-trips': {
+      url: isEs ? '/es/san-blas-day-trips' : '/san-blas-day-trips',
+      eyebrow: isEs ? 'Pasadías en San Blas · 1 Día' : 'San Blas Day Tours · Full Day',
+      title: isEs ? 'Elige Tu Pasadía' : 'Choose Your Day Tour',
+      subtitle: dayTourRatesDisplay.catalogSubtitle,
+      packages: dayTourPackages,
+      guideLabel: isEs ? 'Guía de Pasadías' : 'Day Tours Guide',
+    },
+    'overnight-stays': {
+      url: isEs ? '/es/san-blas-overnight-stays' : '/san-blas-overnight-stays',
+      eyebrow: isEs ? 'Estadías en Islas y Multidía' : 'Overnight Island Stays',
+      title: isEs ? 'Elige Tu Isla o Expedición Multidía' : 'Choose Your Host Island or Expedition',
+      subtitle: isEs
+        ? 'Cabañas frente al mar y sobre el agua en 7 islas anfitrionas más expedición multidía con comidas y excursiones.'
+        : 'Beachfront and overwater cabanas across 7 host islands plus our multi-day expedition with meals and boat tours.',
+      packages: overnightPackages,
+      guideLabel: isEs ? 'Guía de Estadías' : 'Overnight Guide',
+    },
+    sailing: {
+      url: isEs ? '/es/san-blas-sailing' : '/san-blas-sailing',
+      eyebrow: isEs ? 'Veleros y Experiencias Privadas' : 'Sailing & Private Charters',
+      title: isEs
+        ? 'Catamaranes, Veleros Monocasco y Tours Privados'
+        : 'Catamarans, Monohulls & Private Charters',
+      subtitle: isEs
+        ? 'Embarcaciones con capitán o lanchas y vehículos 4x4 exclusivos diseñados a su medida.'
+        : 'Private crewed sailing vessels or exclusive custom 4x4 & motorboat journeys tailored to your group.',
+      packages: sailingPackages,
+      guideLabel: isEs ? 'Guía Náutica' : 'Sailing Guide',
+    },
+  };
+
+  const activeMeta = categoryMeta[activeCategory];
+
+  const getDepartureLabel = (pkg: PackageRouteEntry): string => {
+    if (pkg.id === 'day-tour-panama-city') {
+      return isEs
+        ? 'Salida: Ciudad de Panamá · 4x4 Incluido'
+        : 'Departs Panama City · 4x4 Included';
+    }
+    if (pkg.id === 'day-tour-port') {
+      return isEs
+        ? 'Salida: Puerto Cartí · Embarque Directo'
+        : 'Departs Cartí Port · Direct Boarding';
+    }
+    if (pkg.parentCategory === 'overnight-stays') {
+      return isEs
+        ? 'Traslados 4x4 y lancha desde Panamá'
+        : 'Panama City 4x4 & Boat Transfers';
+    }
+    return isEs
+      ? 'Chárter privado · Comarca Guna Yala'
+      : 'Private Charter · Guna Yala';
+  };
+
+  const renderPackageCard = (pkg: PackageRouteEntry, featuredDayTour = false) => {
+    const pkgUrl = getPackageUrl(pkg, currentLang);
+    const shareUrl = getPackageUrl(pkg, currentLang, true);
+    const badgeLabel =
+      pkg.parentCategory === 'day-trips'
+        ? isEs
+          ? 'Pasadía · 1 Día'
+          : 'Day Tour'
+        : pkg.parentCategory === 'overnight-stays'
+        ? pkg.id === 'multi-day-exploration'
+          ? isEs
+            ? 'Expedición Multidía'
+            : 'Multi-Day Expedition'
+          : isEs
+          ? 'Estadía en Isla'
+          : 'Overnight Stay'
+        : isEs
+        ? 'Velero / Privado'
+        : 'Sailing & Private';
+
+    const departureLabel = getDepartureLabel(pkg);
+
+    const handleOpen = (e: React.MouseEvent<HTMLAnchorElement>) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+        return;
+      }
+      e.preventDefault();
+      onOpenPackage(pkg);
+    };
+
+    return (
+      <article
+        key={pkg.id}
+        className={`group bg-white rounded-3xl overflow-hidden flex flex-col justify-between transition-all duration-300 h-full ${
+          featuredDayTour
+            ? 'border-2 border-[#C5A46B]/60 shadow-md hover:shadow-xl'
+            : 'border border-[#E2D2BB] hover:border-[#C5A46B] shadow-xs hover:shadow-xl'
+        }`}
+      >
+        <div>
+          <a
+            href={pkgUrl}
+            onClick={handleOpen}
+            className="block relative aspect-[16/10] overflow-hidden bg-[#071722]"
+          >
+            <img
+              src={pkg.image}
+              alt={pkg.title[currentLang]}
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+              loading="lazy"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-transparent pointer-events-none" />
+
+            <div className="absolute top-3.5 left-3.5 bg-[#071722]/85 backdrop-blur-md text-[#E2D2BB] text-[10px] font-mono uppercase tracking-[0.18em] px-3 py-1 rounded-full border border-[#C5A46B]/40">
+              {badgeLabel}
+            </div>
+
+            <div className="absolute bottom-3.5 left-3.5 right-3.5 flex items-center justify-between gap-2">
+              <span className="bg-[#071722]/90 backdrop-blur-md text-[#F7E8C8] text-xs font-mono font-semibold px-3 py-1.5 rounded-xl border border-[#C5A46B]/40">
+                {pkg.id === 'day-tour-panama-city'
+                  ? dayTourRatesDisplay.headline
+                  : pkg.id === 'day-tour-port'
+                  ? dayTourRatesDisplay.portHeadline
+                  : pkg.priceHeadline[currentLang]}
+              </span>
+            </div>
+          </a>
+
+          <div className="p-5 sm:p-6 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#53645E]">
+              <span className="inline-flex items-center gap-1.5 truncate min-w-0">
+                <MapPin className="w-3.5 h-3.5 text-[#C5A46B] shrink-0" />
+                <span className="truncate">{departureLabel}</span>
+              </span>
+              <span className="inline-flex items-center gap-1 shrink-0">
+                <Clock className="w-3.5 h-3.5 text-[#55B8B3] shrink-0" />
+                <span>{pkg.duration[currentLang]}</span>
+              </span>
+            </div>
+
+            <h3 className="text-xl font-serif font-bold text-[#173D36] leading-snug group-hover:text-[#0E3B2F] transition-colors">
+              <a href={pkgUrl} onClick={handleOpen} className="hover:underline">
+                {pkg.title[currentLang]}
+              </a>
+            </h3>
+
+            <p className="text-xs sm:text-sm text-[#4A5568] font-light leading-relaxed line-clamp-2">
+              {pkg.subtitle[currentLang]}
+            </p>
+
+            {pkg.priceSubline && (
+              <p className="text-[11px] font-mono text-[#173D36]/85 bg-[#FAF8F2] border border-[#E2D2BB]/70 rounded-xl px-3 py-1.5">
+                {pkg.id === 'day-tour-panama-city'
+                  ? dayTourRatesDisplay.subline
+                  : pkg.priceSubline[currentLang]}
+              </p>
+            )}
+
+            <ul className="space-y-1.5 pt-2 border-t border-[#F0E7D8] text-xs text-[#2D3748] font-light">
+              {pkg.included[currentLang].slice(0, 3).map((inc, idx) => (
+                <li key={idx} className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-[#55B8B3] shrink-0 mt-0.5" />
+                  <span className="line-clamp-1">{inc}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+
+        <div className="px-5 sm:px-6 pb-5 sm:pb-6 pt-2 space-y-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                onInquireExperience(
+                  pkg.plannerCategory,
+                  pkg.plannerDayTourPackageId,
+                  pkg.plannerOvernightIslandId
+                )
+              }
+              className="flex-1 min-w-[140px] min-h-[44px] py-2.5 px-4 rounded-xl bg-[#173D36] hover:bg-[#1f5047] text-white text-xs font-mono font-semibold uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+            >
+              <Calendar className="w-3.5 h-3.5 text-[#C5A46B]" />
+              <span>
+                {pkg.kind === 'day-tour' ? (isEs ? 'Reservar' : 'Book Now') : isEs ? 'Consultar' : 'Request'}
+              </span>
+            </button>
+
+            <a
+              href={pkgUrl}
+              onClick={handleOpen}
+              className="min-h-[44px] py-2.5 px-4 rounded-xl bg-[#FAF8F2] hover:bg-[#F0E7D8] border border-[#E2D2BB] text-[#173D36] text-xs font-mono font-semibold uppercase tracking-wider transition-colors flex items-center justify-center gap-1.5"
+            >
+              <span>{isEs ? 'Ver Detalles' : 'Explore'}</span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#C5A46B]" />
+            </a>
+          </div>
+
+          <div className="flex items-center justify-end pt-0.5">
+            <SharePackageButton
+              shareUrl={shareUrl}
+              packageTitle={pkg.title[currentLang]}
+              currentLang={currentLang}
+              variant="subtle"
+            />
+          </div>
+        </div>
+      </article>
+    );
+  };
+
+  const isDayTripsActive = activeCategory === 'day-trips';
+  const isOvernightActive = activeCategory === 'overnight-stays';
+  const isSailingActive = activeCategory === 'sailing';
 
   return (
     <section
       id="experiences"
-      className="py-24 sm:py-32 bg-[#F6F2E9] text-[#0B2924] relative scroll-mt-20 border-b border-[#C8AC75]/25"
+      className="py-14 sm:py-20 bg-[#FAF8F2] text-[#173D36] relative scroll-mt-24 sm:scroll-mt-28 border-b border-[#E2D2BB]"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        
-        {/* Editorial Section Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12 border-b border-[#C8AC75]/25 pb-8">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-sans uppercase tracking-[0.25em] text-[#C8AC75] font-semibold mb-3">
-              <Sparkles className="w-3.5 h-3.5 text-[#C8AC75]" />
-              <span>{currentLang === 'es' ? 'COLECCIÓN DE TRAVESÍAS' : 'CURATED JOURNEYS'}</span>
-            </div>
-            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-serif font-light text-[#0B2924] tracking-tight text-balance">
-              {t.catalog.title}
-            </h2>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-9">
+        {/* ========================================================
+            1. UNIFIED SECTION HEADER
+           ======================================================== */}
+        <div className="text-center max-w-3xl mx-auto space-y-2.5">
+          <div className="inline-flex items-center gap-2 text-[#173D36] text-[11px] font-mono uppercase tracking-[0.22em]">
+            <Compass className="w-3.5 h-3.5 text-[#55B8B3]" />
+            <span>{isEs ? 'Elige Tu Experiencia' : 'Choose Your Experience'}</span>
           </div>
-          <p className="text-sm sm:text-base text-[#153B49] max-w-lg leading-relaxed font-sans font-light">
-            {t.catalog.subtitle}
+
+          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-serif font-normal text-[#173D36] tracking-tight text-balance">
+            {isEs ? 'Pasadías y Estadías en San Blas' : 'San Blas Day Tours & Overnight Stays'}
+          </h2>
+
+          <p className="text-sm sm:text-base text-[#53645E] font-light leading-relaxed">
+            {isEs
+              ? 'Selecciona una categoría para comparar al instante los paquetes, salidas y tarifas sin cambiar de página.'
+              : 'Select a category below to compare routes, islands, and transparent pricing right in place.'}
           </p>
         </div>
 
-        {/* Filter Navigation Tabs */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-4 mb-12 scrollbar-none">
-          {filterTabs.map((tab) => {
-            const isActive = activeFilter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveFilter(tab.id)}
-                className={`px-4 sm:px-5 py-2.5 text-xs font-sans uppercase tracking-[0.14em] font-medium rounded-full whitespace-nowrap transition-all duration-300 focus:outline-none ${
-                  isActive
-                    ? 'bg-[#0B2924] text-[#C8AC75] border border-[#C8AC75] shadow-md'
-                    : 'bg-white/70 border border-[#C8AC75]/30 text-[#153B49] hover:bg-white hover:text-[#0B2924]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Experience Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 sm:gap-10">
-          {filteredExperiences.map((exp) => (
-            <article
-              key={exp.id}
-              className="group bg-white border border-[#C8AC75]/25 rounded-2xl overflow-hidden shadow-xs hover:shadow-2xl hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between"
-            >
-              <div>
-                {/* Heroic Image */}
-                <div className="relative aspect-[16/11] overflow-hidden bg-[#0B2924]">
-                  <VisualAsset
-                    variant={exp.imageType}
-                    alt={exp.title[currentLang]}
-                    className="w-full h-full object-cover group-hover:scale-104 transition-transform duration-700 ease-out"
-                  />
-                  {/* Category label (Clean typographic overlay) */}
-                  <div className="absolute top-4 left-4 bg-[#0B2924]/85 backdrop-blur-md text-[#C8AC75] text-[10px] font-sans tracking-[0.2em] uppercase px-3 py-1 rounded-full border border-[#C8AC75]/40 font-medium">
-                    {exp.category.replace('-', ' ')}
-                  </div>
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#0B2924]/50 via-transparent to-transparent pointer-events-none" />
-                </div>
-
-                {/* Card Body */}
-                <div className="p-6 sm:p-7">
-                  {/* Clean unboxed metadata */}
-                  <div className="flex items-center gap-2 text-xs text-[#153B49] mb-3 font-sans">
-                    <span className="inline-flex items-center gap-1.5 text-[#0B2924] font-medium">
-                      <Clock className="w-3.5 h-3.5 text-[#C8AC75]" />
-                      <span>{exp.duration[currentLang].split('(')[0].trim()}</span>
-                    </span>
-                    <span aria-hidden="true" className="text-[#C8AC75]">·</span>
-                    <span className="inline-flex items-center gap-1.5 truncate max-w-[180px]">
-                      <Users className="w-3.5 h-3.5 text-[#C8AC75]" />
-                      <span>{exp.suitableFor[currentLang].split(',')[0]}</span>
-                    </span>
-                  </div>
-
-                  {/* Title */}
-                  <h3 className="text-xl sm:text-2xl font-serif font-light text-[#0B2924] leading-snug mb-2.5 group-hover:text-[#153B49] transition-colors">
-                    {exp.title[currentLang]}
-                  </h3>
-
-                  {/* Editorial Subtitle */}
-                  <p className="text-xs sm:text-sm text-[#153B49]/80 leading-relaxed line-clamp-3 font-sans font-light mb-5">
-                    {exp.subtitle[currentLang]}
-                  </p>
-
-                  {/* Highlights */}
-                  <div className="space-y-1.5 pt-4 border-t border-[#C8AC75]/20 text-xs text-[#0B2924] font-sans font-light">
-                    {exp.highlights[currentLang].slice(0, 2).map((hl, idx) => (
-                      <div key={idx} className="flex items-start gap-2">
-                        <span className="text-[#C8AC75] text-[10px] mt-0.5">✦</span>
-                        <span className="line-clamp-1">{hl}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+        {/* ========================================================
+            2. SINGLE UNIFIED 3-CATEGORY INTERACTIVE SELECTOR
+           ======================================================== */}
+        <div
+          role="group"
+          aria-label={isEs ? 'Categorías de experiencias' : 'Experience categories'}
+          className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5"
+        >
+          {/* 1. SAN BLAS DAY TOURS */}
+          <button
+            type="button"
+            onClick={() => onSelectCategory('day-trips')}
+            aria-pressed={isDayTripsActive}
+            className={`text-left rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-4 transition-all duration-200 cursor-pointer min-h-[148px] bg-gradient-to-br from-[#071722] via-[#0B2924] to-[#0E3B2F] text-[#FAF8F2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A46B] ${
+              isDayTripsActive
+                ? 'border-2 border-[#C5A46B] ring-2 ring-[#C5A46B]/55 shadow-2xl'
+                : 'border border-[#C5A46B]/45 hover:border-[#C5A46B] shadow-lg opacity-90 hover:opacity-100'
+            }`}
+          >
+            <div className="flex items-start gap-3.5">
+              <div className="w-16 h-16 rounded-2xl overflow-hidden border border-[#C5A46B]/40 shrink-0 bg-[#071722]">
+                <img
+                  src="/pictures/10 Boat Day Tour.jpg"
+                  alt={isEs ? 'Pasadías en San Blas' : 'San Blas Day Tours'}
+                  className="w-full h-full object-cover"
+                />
               </div>
-
-              {/* Card Footer Actions */}
-              <div className="p-6 sm:p-7 pt-0">
-                <div className="flex items-center gap-3 pt-5 border-t border-[#C8AC75]/20">
-                  <button
-                    onClick={() => onOpenDetails(exp)}
-                    className="flex-1 py-3 px-4 text-xs font-sans uppercase tracking-[0.14em] font-medium text-[#0B2924] bg-[#F6F2E9] hover:bg-white border border-[#C8AC75]/35 rounded-xl transition-all text-center focus:outline-none"
-                  >
-                    {t.catalog.viewDetailsBtn}
-                  </button>
-
-                  <button
-                    onClick={() => onInquireExperience(exp.category)}
-                    className="py-3 px-5 text-xs font-sans uppercase tracking-[0.14em] font-semibold text-white bg-[#0B2924] hover:bg-[#153B49] border border-[#C8AC75]/40 rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-md focus:outline-none"
-                    title={t.catalog.inquireBtn}
-                  >
-                    <span>{currentLang === 'es' ? 'Planear' : 'Plan'}</span>
-                    <ArrowUpRight className="w-3.5 h-3.5 text-[#C8AC75]" />
-                  </button>
+              <div className="space-y-1 flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-widest text-[#C8AC75]">
+                  <span className="inline-flex items-center gap-1">
+                    <Sun className="w-3.5 h-3.5 text-[#55B8B3]" />
+                    <span>{isEs ? '2 Opciones · 1 Día' : '2 Options · 1 Day'}</span>
+                  </span>
+                  {isDayTripsActive && (
+                    <span className="inline-flex items-center gap-1 text-[#F7E8C8] font-bold">
+                      <Check className="w-3 h-3 text-[#55B8B3]" />
+                      {isEs ? 'Activo' : 'Active'}
+                    </span>
+                  )}
                 </div>
-
-                <p className="text-[10px] text-[#153B49]/60 mt-3 text-center font-sans font-light">
-                  {t.catalog.priceConfirmedNote}
+                <h3 className="text-xl sm:text-2xl font-serif text-white leading-tight">
+                  {isEs ? 'Pasadías en San Blas' : 'San Blas Day Tours'}
+                </h3>
+                <p className="text-xs text-[#E2D2BB]/90 font-light line-clamp-2">
+                  {dayTourRatesDisplay.catalogCardSnippet}
                 </p>
               </div>
+            </div>
 
-            </article>
-          ))}
+            <div className="flex items-center justify-between pt-1 border-t border-white/10 text-[11px] font-mono uppercase tracking-wider text-[#F7E8C8]">
+              <span>{isEs ? 'Ver Pasadías' : 'View Day Tours'}</span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#C5A46B]" />
+            </div>
+          </button>
+
+          {/* 2. OVERNIGHT ISLAND STAYS */}
+          <button
+            type="button"
+            onClick={() => onSelectCategory('overnight-stays')}
+            aria-pressed={isOvernightActive}
+            className={`text-left rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-4 transition-all duration-200 cursor-pointer min-h-[148px] bg-white text-[#173D36] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173D36] ${
+              isOvernightActive
+                ? 'border-2 border-[#173D36] ring-2 ring-[#C5A46B]/65 shadow-2xl'
+                : 'border border-[#E2D2BB] hover:border-[#C5A46B] shadow-sm'
+            }`}
+          >
+            <div className="flex items-start gap-3.5">
+              <div className="w-16 h-16 rounded-2xl overflow-hidden border border-[#E2D2BB] shrink-0 bg-[#FAF8F2]">
+                <img
+                  src="/pictures/04 Franklin.jpg"
+                  alt={isEs ? 'Estadías en Islas San Blas' : 'Overnight Island Stays'}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              <div className="space-y-1 flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-widest text-[#C5A46B] font-semibold">
+                  <span className="inline-flex items-center gap-1">
+                    <Moon className="w-3.5 h-3.5 text-[#55B8B3]" />
+                    <span>{isEs ? `${overnightPackages.length} Paquetes` : `${overnightPackages.length} Packages`}</span>
+                  </span>
+                  {isOvernightActive && (
+                    <span className="inline-flex items-center gap-1 text-[#173D36] font-bold">
+                      <Check className="w-3 h-3 text-[#55B8B3]" />
+                      {isEs ? 'Activo' : 'Active'}
+                    </span>
+                  )}
+                </div>
+                <h3 className="text-xl sm:text-2xl font-serif text-[#173D36] leading-tight">
+                  {isEs ? 'Estadías en Islas' : 'Overnight Island Stays'}
+                </h3>
+                <p className="text-xs text-[#53645E] font-light line-clamp-2">
+                  {isEs
+                    ? 'Cabañas frente al mar en 7 islas anfitrionas y expedición multidía.'
+                    : 'Beachfront & overwater cabanas across 7 islands plus multi-day stays.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-1 border-t border-[#F0E7D8] text-[11px] font-mono uppercase tracking-wider text-[#173D36] font-semibold">
+              <span>{isEs ? 'Ver Estadías' : 'View Overnight Stays'}</span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#C5A46B]" />
+            </div>
+          </button>
+
+          {/* 3. SAILING & PRIVATE CHARTERS */}
+          <button
+            type="button"
+            onClick={() => onSelectCategory('sailing')}
+            aria-pressed={isSailingActive}
+            className={`text-left rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-4 transition-all duration-200 cursor-pointer min-h-[148px] bg-white text-[#173D36] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173D36] ${
+              isSailingActive
+                ? 'border-2 border-[#173D36] ring-2 ring-[#C5A46B]/65 shadow-2xl'
+                : 'border border-[#E2D2BB] hover:border-[#C5A46B] shadow-sm'
+            }`}
+          >
+            <div className="flex items-start gap-3.5">
+              <div className="w-16 h-16 rounded-2xl overflow-hidden border border-[#E2D2BB] shrink-0 bg-[#071722]">
+                <img
+                  src="/pictures/catamaran.jpg"
+                  alt={isEs ? 'Veleros y Catamaranes Privados' : 'Sailing & Private Charters'}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              <div className="space-y-1 flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-widest text-[#C5A46B] font-semibold">
+                  <span className="inline-flex items-center gap-1">
+                    <Anchor className="w-3.5 h-3.5 text-[#55B8B3]" />
+                    <span>{isEs ? `${sailingPackages.length} Opciones` : `${sailingPackages.length} Options`}</span>
+                  </span>
+                  {isSailingActive && (
+                    <span className="inline-flex items-center gap-1 text-[#173D36] font-bold">
+                      <Check className="w-3 h-3 text-[#55B8B3]" />
+                      {isEs ? 'Activo' : 'Active'}
+                    </span>
+                  )}
+                </div>
+                <h3 className="text-xl sm:text-2xl font-serif text-[#173D36] leading-tight">
+                  {isEs ? 'Veleros y Privados' : 'Sailing & Private Charters'}
+                </h3>
+                <p className="text-xs text-[#53645E] font-light line-clamp-2">
+                  {isEs
+                    ? 'Veleros monocasco, catamaranes privados y recorridos exclusivos.'
+                    : 'Private monohulls, luxury catamarans, and bespoke island charters.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-1 border-t border-[#F0E7D8] text-[11px] font-mono uppercase tracking-wider text-[#173D36] font-semibold">
+              <span>{isEs ? 'Ver Veleros' : 'View Sailing'}</span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#C5A46B]" />
+            </div>
+          </button>
         </div>
 
+        {/* ========================================================
+            3. IN-PLACE FILTERED PACKAGE RESULTS (STRICT CATEGORY ISOLATION)
+           ======================================================== */}
+        <div id="catalog-results" className="space-y-6 pt-2">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#E2D2BB] pb-4">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-widest text-[#C5A46B] font-semibold">
+                <Sparkles className="w-3.5 h-3.5 text-[#55B8B3]" />
+                <span>{activeMeta.eyebrow}</span>
+              </div>
+              <h3 className="text-2xl sm:text-3xl font-serif text-[#173D36]">
+                {activeMeta.title}
+              </h3>
+              <p className="text-xs sm:text-sm text-[#53645E] font-light max-w-2xl">
+                {activeMeta.subtitle}
+              </p>
+            </div>
+
+            <a
+              href={activeMeta.url}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+                  return;
+                }
+                e.preventDefault();
+                onNavigateToUrl(activeMeta.url);
+              }}
+              className="text-xs font-mono uppercase tracking-wider text-[#173D36] hover:text-[#C5A46B] inline-flex items-center gap-1.5 shrink-0 py-1.5 underline underline-offset-4"
+            >
+              <span>{activeMeta.guideLabel}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </a>
+          </div>
+
+          <div
+            className={`grid gap-6 ${
+              activeCategory === 'day-trips'
+                ? 'grid-cols-1 md:grid-cols-2'
+                : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
+            }`}
+          >
+            {activeMeta.packages.map((pkg) =>
+              renderPackageCard(pkg, activeCategory === 'day-trips')
+            )}
+          </div>
+        </div>
       </div>
     </section>
   );

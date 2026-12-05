@@ -390,7 +390,7 @@ export const InteractiveTravelMap: React.FC<InteractiveTravelMapProps> = ({
   return (
     <section
       id="map"
-      className="py-20 md:py-28 bg-[#FAF8F2] text-[#173D36] relative overflow-hidden border-t border-[#E2D2BB] scroll-mt-16 selection:bg-[#E2D2BB] selection:text-[#173D36]"
+      className="py-20 md:py-28 bg-[#FAF8F2] text-[#173D36] relative overflow-hidden border-t border-[#E2D2BB] scroll-mt-24 sm:scroll-mt-28 selection:bg-[#E2D2BB] selection:text-[#173D36]"
     >
       {/* Dynamic Background Waves & Shimmer Gradients */}
       <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-[radial-gradient(ellipse_at_center,rgba(85,184,179,0.12),transparent_70%)] pointer-events-none blur-3xl" />

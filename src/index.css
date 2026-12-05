@@ -10,8 +10,15 @@
 
   html {
     scroll-behavior: smooth;
+    scroll-padding-top: 100px;
     font-family: var(--font-sans);
     overflow-x: hidden;
+  }
+
+  @media (min-width: 640px) {
+    html {
+      scroll-padding-top: 112px;
+    }
   }
 
   body {
@@ -195,3 +202,19 @@
 .text-balance {
   text-wrap: balance;
 }
+
+/* Subtle, narrow custom scrollbar for Business Suite teal sidebar */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 5px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: rgba(8, 30, 35, 0.5);
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(0, 196, 212, 0.35);
+  border-radius: 9999px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 196, 212, 0.6);
+}
+

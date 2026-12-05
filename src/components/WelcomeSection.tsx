@@ -19,7 +19,7 @@ export const WelcomeSection: React.FC<WelcomeSectionProps> = ({
   return (
     <section
       id="welcome"
-      className="py-24 sm:py-32 bg-[#F0E7D8] text-[#173D36] relative overflow-hidden border-b border-[#E2D2BB]"
+      className="py-24 sm:py-32 bg-[#F0E7D8] text-[#173D36] relative overflow-hidden border-b border-[#E2D2BB] scroll-mt-24 sm:scroll-mt-28"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Editorial 2-Column Luxury Presentation */}

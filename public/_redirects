@@ -1,6 +1,9 @@
 # API Functions (Forced execution)
 /api/booking-request             /.netlify/functions/booking-request             200!
 /api/admin/payment-sandbox-test  /.netlify/functions/admin-payment-sandbox-test  200!
+/api/admin/deposit-payment       /.netlify/functions/admin-deposit-payment       200!
+/api/seasonal-pricing            /.netlify/functions/seasonal-pricing            200!
+/api/admin/seasonal-pricing      /.netlify/functions/admin-seasonal-pricing      200!
 /api/*                           /.netlify/functions/:splat                      200!
 
 # Prerendered Bilingual SEO Landing Pages (Explicit static serving)
@@ -8,17 +11,68 @@
 /san-blas-day-trips/         /san-blas-day-trips/index.html          200
 /es/san-blas-day-trips       /es/san-blas-day-trips/index.html       200
 /es/san-blas-day-trips/      /es/san-blas-day-trips/index.html       200
-
 /san-blas-overnight-stays       /san-blas-overnight-stays/index.html       200
 /san-blas-overnight-stays/      /san-blas-overnight-stays/index.html       200
 /es/san-blas-overnight-stays    /es/san-blas-overnight-stays/index.html    200
 /es/san-blas-overnight-stays/   /es/san-blas-overnight-stays/index.html    200
-
 /san-blas-sailing            /san-blas-sailing/index.html            200
 /san-blas-sailing/           /san-blas-sailing/index.html            200
 /es/san-blas-sailing         /es/san-blas-sailing/index.html         200
 /es/san-blas-sailing/        /es/san-blas-sailing/index.html         200
 
+# Prerendered Individual Bilingual Package Pages (Explicit static serving)
+/san-blas-day-trips/panama-city   /san-blas-day-trips/panama-city/index.html   200
+/san-blas-day-trips/panama-city/  /san-blas-day-trips/panama-city/index.html   200
+/es/san-blas-day-trips/panama-city   /es/san-blas-day-trips/panama-city/index.html   200
+/es/san-blas-day-trips/panama-city/  /es/san-blas-day-trips/panama-city/index.html   200
+/san-blas-day-trips/carti-port   /san-blas-day-trips/carti-port/index.html   200
+/san-blas-day-trips/carti-port/  /san-blas-day-trips/carti-port/index.html   200
+/es/san-blas-day-trips/carti-port   /es/san-blas-day-trips/carti-port/index.html   200
+/es/san-blas-day-trips/carti-port/  /es/san-blas-day-trips/carti-port/index.html   200
+/san-blas-overnight-stays/chichime-grande   /san-blas-overnight-stays/chichime-grande/index.html   200
+/san-blas-overnight-stays/chichime-grande/  /san-blas-overnight-stays/chichime-grande/index.html   200
+/es/san-blas-overnight-stays/chichime-grande   /es/san-blas-overnight-stays/chichime-grande/index.html   200
+/es/san-blas-overnight-stays/chichime-grande/  /es/san-blas-overnight-stays/chichime-grande/index.html   200
+/san-blas-overnight-stays/chichime-chico   /san-blas-overnight-stays/chichime-chico/index.html   200
+/san-blas-overnight-stays/chichime-chico/  /san-blas-overnight-stays/chichime-chico/index.html   200
+/es/san-blas-overnight-stays/chichime-chico   /es/san-blas-overnight-stays/chichime-chico/index.html   200
+/es/san-blas-overnight-stays/chichime-chico/  /es/san-blas-overnight-stays/chichime-chico/index.html   200
+/san-blas-overnight-stays/guasirdub   /san-blas-overnight-stays/guasirdub/index.html   200
+/san-blas-overnight-stays/guasirdub/  /san-blas-overnight-stays/guasirdub/index.html   200
+/es/san-blas-overnight-stays/guasirdub   /es/san-blas-overnight-stays/guasirdub/index.html   200
+/es/san-blas-overnight-stays/guasirdub/  /es/san-blas-overnight-stays/guasirdub/index.html   200
+/san-blas-overnight-stays/perro-chico   /san-blas-overnight-stays/perro-chico/index.html   200
+/san-blas-overnight-stays/perro-chico/  /san-blas-overnight-stays/perro-chico/index.html   200
+/es/san-blas-overnight-stays/perro-chico   /es/san-blas-overnight-stays/perro-chico/index.html   200
+/es/san-blas-overnight-stays/perro-chico/  /es/san-blas-overnight-stays/perro-chico/index.html   200
+/san-blas-overnight-stays/franklin-island   /san-blas-overnight-stays/franklin-island/index.html   200
+/san-blas-overnight-stays/franklin-island/  /san-blas-overnight-stays/franklin-island/index.html   200
+/es/san-blas-overnight-stays/franklin-island   /es/san-blas-overnight-stays/franklin-island/index.html   200
+/es/san-blas-overnight-stays/franklin-island/  /es/san-blas-overnight-stays/franklin-island/index.html   200
+/san-blas-overnight-stays/yansailadub   /san-blas-overnight-stays/yansailadub/index.html   200
+/san-blas-overnight-stays/yansailadub/  /san-blas-overnight-stays/yansailadub/index.html   200
+/es/san-blas-overnight-stays/yansailadub   /es/san-blas-overnight-stays/yansailadub/index.html   200
+/es/san-blas-overnight-stays/yansailadub/  /es/san-blas-overnight-stays/yansailadub/index.html   200
+/san-blas-overnight-stays/nurdub-community   /san-blas-overnight-stays/nurdub-community/index.html   200
+/san-blas-overnight-stays/nurdub-community/  /san-blas-overnight-stays/nurdub-community/index.html   200
+/es/san-blas-overnight-stays/nurdub-community   /es/san-blas-overnight-stays/nurdub-community/index.html   200
+/es/san-blas-overnight-stays/nurdub-community/  /es/san-blas-overnight-stays/nurdub-community/index.html   200
+/san-blas-overnight-stays/multi-day-expedition   /san-blas-overnight-stays/multi-day-expedition/index.html   200
+/san-blas-overnight-stays/multi-day-expedition/  /san-blas-overnight-stays/multi-day-expedition/index.html   200
+/es/san-blas-overnight-stays/multi-day-expedition   /es/san-blas-overnight-stays/multi-day-expedition/index.html   200
+/es/san-blas-overnight-stays/multi-day-expedition/  /es/san-blas-overnight-stays/multi-day-expedition/index.html   200
+/san-blas-sailing/monohull-charter   /san-blas-sailing/monohull-charter/index.html   200
+/san-blas-sailing/monohull-charter/  /san-blas-sailing/monohull-charter/index.html   200
+/es/san-blas-sailing/monohull-charter   /es/san-blas-sailing/monohull-charter/index.html   200
+/es/san-blas-sailing/monohull-charter/  /es/san-blas-sailing/monohull-charter/index.html   200
+/san-blas-sailing/catamaran-charter   /san-blas-sailing/catamaran-charter/index.html   200
+/san-blas-sailing/catamaran-charter/  /san-blas-sailing/catamaran-charter/index.html   200
+/es/san-blas-sailing/catamaran-charter   /es/san-blas-sailing/catamaran-charter/index.html   200
+/es/san-blas-sailing/catamaran-charter/  /es/san-blas-sailing/catamaran-charter/index.html   200
+/san-blas-sailing/private-custom   /san-blas-sailing/private-custom/index.html   200
+/san-blas-sailing/private-custom/  /san-blas-sailing/private-custom/index.html   200
+/es/san-blas-sailing/private-custom   /es/san-blas-sailing/private-custom/index.html   200
+/es/san-blas-sailing/private-custom/  /es/san-blas-sailing/private-custom/index.html   200
+
 # Client-Side Dynamic SPA Fallback
 /*                           /index.html                             200
-
