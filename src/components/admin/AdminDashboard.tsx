@@ -163,15 +163,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToWebsite 
         if (!isSandboxRedirect) {
           if (targetQuote) {
             setSelectedQuotation(targetQuote);
-            if (savedView === 'preview') {
-              setActiveView('preview');
-            } else if (savedView === 'editor' || rawDraft) {
-              setActiveView('editor');
-            } else if (savedView === 'list') {
-              setActiveView('list');
-            }
-          } else if (savedView) {
+          }
+          if (savedView && ['list', 'editor', 'preview', 'descriptions', 'crm', 'payments', 'seasonal-pricing', 'booking-rules'].includes(savedView)) {
             setActiveView(savedView as any);
+          } else if (targetQuote) {
+            setActiveView('editor');
           }
         }
       }

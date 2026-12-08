@@ -30,6 +30,7 @@ import {
   loadAuthoritativeBookingRulesConfig,
   validateNewBookingAgainstRules,
 } from '../../services/bookingRulesService';
+import { ensureValidUUID } from '../../utils/uuid';
 import {
   BookingRulesConfiguration,
   BookingRuleScope,
@@ -124,15 +125,52 @@ export const BookingRulesManager: React.FC<BookingRulesManagerProps> = ({
   );
 
   const [draft, setDraft] = useState<BookingRulesAdminDraft | null>(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        const savedDraft = localStorage.getItem('guna_yala_booking_rules_admin_draft');
+        if (savedDraft) {
+          const parsed = JSON.parse(savedDraft);
+          if (parsed && typeof parsed === 'object') {
+            return parsed;
+          }
+        }
+      }
+    } catch (e) {}
     const base = initialStateOverride?.config || (!persistentEnabled ? DEFAULT_BOOKING_RULES_CONFIG : null);
     return base ? createBookingRulesDraft(base) : null;
   });
+
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined' && draft) {
+        localStorage.setItem('guna_yala_booking_rules_admin_draft', JSON.stringify(draft));
+      }
+    } catch (e) {}
+  }, [draft]);
 
   const [auditLogs, setAuditLogs] = useState<BookingRulesAuditEntry[]>([]);
   const [publishedSettingRows, setPublishedSettingRows] = useState<
     Array<{ id: string; scope: string; packageId?: string | null }>
   >([]);
-  const [activeTab, setActiveTab] = useState<'rules' | 'blackouts' | 'limits' | 'preview' | 'audit'>('rules');
+  const [activeTab, setActiveTab] = useState<'rules' | 'blackouts' | 'limits' | 'preview' | 'audit'>(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        const saved = sessionStorage.getItem('guna_yala_booking_rules_active_tab');
+        if (saved && ['rules', 'blackouts', 'limits', 'preview', 'audit'].includes(saved)) {
+          return saved as any;
+        }
+      }
+    } catch (e) {}
+    return 'rules';
+  });
+
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        sessionStorage.setItem('guna_yala_booking_rules_active_tab', activeTab);
+      }
+    } catch (e) {}
+  }, [activeTab]);
 
   // Feedback States
   const [errorBanner, setErrorBanner] = useState<BilingualText | null>(
@@ -206,10 +244,81 @@ export const BookingRulesManager: React.FC<BookingRulesManagerProps> = ({
   });
 
   // Interactive Sandbox Preview State
-  const [previewPackageId, setPreviewPackageId] = useState<string>('day-tour-panama-city');
-  const [previewTravelDate, setPreviewTravelDate] = useState<string>('2026-12-15');
-  const [previewAdults, setPreviewAdults] = useState<number>(2);
-  const [previewChildren, setPreviewChildren] = useState<number>(0);
+  const [previewPackageId, setPreviewPackageId] = useState<string>(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        return sessionStorage.getItem('guna_yala_booking_rules_preview_package_id') || 'day-tour-panama-city';
+      }
+    } catch (e) {}
+    return 'day-tour-panama-city';
+  });
+
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        sessionStorage.setItem('guna_yala_booking_rules_preview_package_id', previewPackageId);
+      }
+    } catch (e) {}
+  }, [previewPackageId]);
+
+  const [previewTravelDate, setPreviewTravelDate] = useState<string>(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        return sessionStorage.getItem('guna_yala_booking_rules_preview_travel_date') || '2026-12-15';
+      }
+    } catch (e) {}
+    return '2026-12-15';
+  });
+
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        sessionStorage.setItem('guna_yala_booking_rules_preview_travel_date', previewTravelDate);
+      }
+    } catch (e) {}
+  }, [previewTravelDate]);
+
+  const [previewAdults, setPreviewAdults] = useState<number>(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        const val = sessionStorage.getItem('guna_yala_booking_rules_preview_adults');
+        if (val !== null) {
+          const n = parseInt(val, 10);
+          if (!isNaN(n) && n > 0) return n;
+        }
+      }
+    } catch (e) {}
+    return 2;
+  });
+
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        sessionStorage.setItem('guna_yala_booking_rules_preview_adults', String(previewAdults));
+      }
+    } catch (e) {}
+  }, [previewAdults]);
+
+  const [previewChildren, setPreviewChildren] = useState<number>(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        const val = sessionStorage.getItem('guna_yala_booking_rules_preview_children');
+        if (val !== null) {
+          const n = parseInt(val, 10);
+          if (!isNaN(n) && n >= 0) return n;
+        }
+      }
+    } catch (e) {}
+    return 0;
+  });
+
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        sessionStorage.setItem('guna_yala_booking_rules_preview_children', String(previewChildren));
+      }
+    } catch (e) {}
+  }, [previewChildren]);
 
   const isDirty = useMemo(
     () => (persistentEnabled ? hasUnsavedBookingRulesChanges(publishedConfig, draft) : false),
@@ -269,7 +378,12 @@ export const BookingRulesManager: React.FC<BookingRulesManagerProps> = ({
       const data = await res.json();
       const loadedCfg = data.config || data;
       setPublishedConfig(loadedCfg);
-      setDraft(createBookingRulesDraft(loadedCfg));
+      setDraft((prevDraft) => {
+        if (!prevDraft || !hasUnsavedBookingRulesChanges(loadedCfg, prevDraft)) {
+          return createBookingRulesDraft(loadedCfg);
+        }
+        return prevDraft;
+      });
       if (Array.isArray(data.settings)) {
         setPublishedSettingRows(data.settings);
       }
@@ -444,6 +558,9 @@ export const BookingRulesManager: React.FC<BookingRulesManagerProps> = ({
       const updatedCfg = result.config || draft;
       setPublishedConfig(updatedCfg);
       setDraft(createBookingRulesDraft(updatedCfg));
+      try {
+        localStorage.removeItem('guna_yala_booking_rules_admin_draft');
+      } catch (e) {}
       if (Array.isArray(result.settings)) {
         setPublishedSettingRows(result.settings);
       }
@@ -484,6 +601,9 @@ export const BookingRulesManager: React.FC<BookingRulesManagerProps> = ({
     if (publishedConfig) {
       setDraft(createBookingRulesDraft(publishedConfig));
     }
+    try {
+      localStorage.removeItem('guna_yala_booking_rules_admin_draft');
+    } catch (e) {}
     setValidationErrors([]);
     setErrorBanner(null);
     if (action === 'back') {
@@ -542,7 +662,7 @@ export const BookingRulesManager: React.FC<BookingRulesManagerProps> = ({
 
     setBlackoutFormError(null);
     const newBlackout: BookingBlackoutPeriod = {
-      id: editingBlackoutId || `blk-${Date.now()}`,
+      id: ensureValidUUID(editingBlackoutId),
       scope: blackoutForm.scope,
       packageId: blackoutForm.packageId ? blackoutForm.packageId : null,
       startDate: blackoutForm.startDate,
@@ -625,7 +745,7 @@ export const BookingRulesManager: React.FC<BookingRulesManagerProps> = ({
 
     setLimitFormError(null);
     const newLimit: DatePassengerLimitRule = {
-      id: editingLimitId || `dpl-${Date.now()}`,
+      id: ensureValidUUID(editingLimitId),
       scope: limitForm.scope,
       packageId: limitForm.packageId ? limitForm.packageId : null,
       targetDate: limitForm.targetDate,

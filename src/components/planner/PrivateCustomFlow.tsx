@@ -1,10 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Language } from '../../types';
 import { bookingRequestService } from '../../services/bookingRequestService';
-import { getPanamaTodayDateISO } from '../../utils/overnightBooking';
+import { getPanamaTodayDateISO, isValidOvernightCalendarDate } from '../../utils/overnightBooking';
 import {
   CHARTER_OPTIONS,
   CharterTypeId,
+  CatamaranSubtype,
+  GroundTransportOption,
+  BoatTransferOption,
+  DatePreferenceType,
+  COUNTRY_CODES,
   buildPrivateCustomBookingRequestPayload,
   buildPrivateCustomWhatsappText,
   computePrivateCustomDraftFingerprint,
@@ -21,6 +26,7 @@ import {
   Loader2,
   Info,
   AlertCircle,
+  Anchor,
 } from 'lucide-react';
 
 interface PrivateCustomFlowProps {
@@ -50,10 +56,22 @@ export const PrivateCustomFlow: React.FC<PrivateCustomFlowProps> = ({
   const [charterType, setCharterType] = useState<CharterTypeId>(() =>
     resolveInitialCharterType(initialCharterType)
   );
+
+  // Catamaran specific states
+  const [catamaranSubtype, setCatamaranSubtype] = useState<CatamaranSubtype>('overnight');
+  const [datePreference, setDatePreference] = useState<DatePreferenceType>('exact');
+  const [arrivalDate, setArrivalDate] = useState<string>('');
+  const [departureDate, setDepartureDate] = useState<string>('');
   const [targetDates, setTargetDates] = useState<string>('');
   const [adults, setAdults] = useState<number>(2);
   const [children, setChildren] = useState<number>(0);
-  const [interests, setInterests] = useState<string[]>(['snorkeling', 'relaxation']);
+  const [childAges, setChildAges] = useState<number[]>([]);
+  const [estimatedGroupSize, setEstimatedGroupSize] = useState<boolean>(false);
+  const [groundTransport, setGroundTransport] = useState<GroundTransportOption>('shared-4x4');
+  const [hotelPickupAddress, setHotelPickupAddress] = useState<string>('');
+  const [boatTransferOption, setBoatTransferOption] = useState<BoatTransferOption>('shared-boat');
+  const [countryCode, setCountryCode] = useState<string>('+507');
+  const [interests, setInterests] = useState<string[]>(['navigating', 'remote-islands', 'relaxation']);
   const [fullName, setFullName] = useState<string>('');
   const [email, setEmail] = useState<string>('');
   const [phone, setPhone] = useState<string>('');
@@ -67,13 +85,44 @@ export const PrivateCustomFlow: React.FC<PrivateCustomFlowProps> = ({
     }
   }, [initialCharterType]);
 
-  const interestOptions = [
+  useEffect(() => {
+    if (charterType === 'catamaran') {
+      setInterests(['navigating', 'remote-islands', 'relaxation']);
+    } else {
+      setInterests(['snorkeling', 'relaxation']);
+    }
+  }, [charterType]);
+
+  useEffect(() => {
+    setChildAges((prev) => {
+      if (children === 0) return [];
+      const next = [...prev];
+      if (next.length < children) {
+        while (next.length < children) next.push(8);
+      } else if (next.length > children) {
+        next.length = children;
+      }
+      return next;
+    });
+  }, [children]);
+
+  const generalInterests = [
     { id: 'relaxation', label: isEs ? 'Playas tranquilas & descanso' : 'Quiet beaches & relaxation' },
     { id: 'snorkeling', label: isEs ? 'Snorkel en arrecifes y barcos hundidos' : 'Reef & shipwreck snorkeling' },
     { id: 'culture', label: isEs ? 'Visita cultural a comunidad Guna' : 'Authentic Guna village cultural visit' },
     { id: 'sailing', label: isEs ? 'Navegación a vela en mar abierto' : 'Open-sea sailing & secluded atolls' },
     { id: 'seafood', label: isEs ? 'Almuerzo especial de langosta fresca' : 'Fresh lobster & seafood experience' },
   ];
+
+  const catamaranInterestsList = [
+    { id: 'navigating', label: isEs ? 'Navegar entre islas y atolones' : 'Navigating between islands' },
+    { id: 'remote-islands', label: isEs ? 'Explorar islas remotas y menos visitadas en Guna Yala' : 'Exploring remote, less-visited islands in Guna Yala' },
+    { id: 'gourmet', label: isEs ? 'Gastronomía a bordo / mariscos frescos' : 'Onboard dining / fresh seafood' },
+    { id: 'snorkeling', label: isEs ? 'Snorkel y actividades acuáticas' : 'Snorkeling & water activities' },
+    { id: 'relaxation', label: isEs ? 'Descanso y tomar el sol en cubiertas' : 'Relaxation & sunbathing' },
+  ];
+
+  const activeInterests = charterType === 'catamaran' ? catamaranInterestsList : generalInterests;
 
   const clearFieldError = (key: string) => {
     setFormErrors((prev) => {
@@ -102,12 +151,21 @@ export const PrivateCustomFlow: React.FC<PrivateCustomFlowProps> = ({
     if (submittingRef.current) return;
 
     const validation = validatePrivateCustomInquiry({
+      charterType,
+      catamaranSubtype,
+      datePreference,
+      arrivalDate,
+      departureDate,
       fullName,
       email,
+      countryCode,
       phone,
       targetDate: targetDates,
       adults,
       children,
+      childAges,
+      groundTransport,
+      hotelPickupAddress,
       termsAccepted,
       customerLanguage: currentLang,
       todayISO: getPanamaTodayDateISO(),
@@ -122,12 +180,22 @@ export const PrivateCustomFlow: React.FC<PrivateCustomFlowProps> = ({
 
     const draftWithoutKey = {
       charterType,
+      catamaranSubtype: charterType === 'catamaran' ? catamaranSubtype : undefined,
+      datePreference: charterType === 'catamaran' ? datePreference : undefined,
+      arrivalDate: charterType === 'catamaran' && catamaranSubtype === 'overnight' ? arrivalDate : undefined,
+      departureDate: charterType === 'catamaran' && catamaranSubtype === 'overnight' ? departureDate : undefined,
       customerName: fullName,
       customerEmail: email,
+      countryCode,
       customerPhone: phone,
-      targetDate: targetDates,
+      targetDate: charterType === 'catamaran' && catamaranSubtype === 'overnight' ? arrivalDate : targetDates,
       adults,
       children,
+      childAges: charterType === 'catamaran' ? childAges : undefined,
+      estimatedGroupSize: charterType === 'catamaran' ? estimatedGroupSize : undefined,
+      groundTransport: charterType === 'catamaran' ? groundTransport : undefined,
+      hotelPickupAddress: charterType === 'catamaran' ? hotelPickupAddress : undefined,
+      boatTransferOption: charterType === 'catamaran' ? boatTransferOption : undefined,
       interests,
       message,
       termsAccepted,
@@ -186,13 +254,23 @@ export const PrivateCustomFlow: React.FC<PrivateCustomFlowProps> = ({
   const getWhatsappText = () =>
     buildPrivateCustomWhatsappText({
       charterType,
+      catamaranSubtype: charterType === 'catamaran' ? catamaranSubtype : undefined,
+      datePreference: charterType === 'catamaran' ? datePreference : undefined,
+      arrivalDate: charterType === 'catamaran' && catamaranSubtype === 'overnight' ? arrivalDate : undefined,
+      departureDate: charterType === 'catamaran' && catamaranSubtype === 'overnight' ? departureDate : undefined,
       customerLanguage: currentLang,
-      targetDate: targetDates,
+      targetDate: charterType === 'catamaran' && catamaranSubtype === 'overnight' ? arrivalDate : targetDates,
       adults,
       children,
+      childAges: charterType === 'catamaran' ? childAges : undefined,
+      groundTransport: charterType === 'catamaran' ? groundTransport : undefined,
+      hotelPickupAddress: charterType === 'catamaran' ? hotelPickupAddress : undefined,
+      boatTransferOption: charterType === 'catamaran' ? boatTransferOption : undefined,
       interests,
       message,
     });
+
+  const totalGuestsIncludingSubmitter = adults + children;
 
   return (
     <div className="w-full max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
@@ -272,97 +350,339 @@ export const PrivateCustomFlow: React.FC<PrivateCustomFlowProps> = ({
               </div>
             </div>
 
-            {/* Step 2: Dates & Group */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#f1f5f9]">
-              <div>
-                <label className="block text-xs font-mono uppercase tracking-wider text-[#475569] mb-1.5">
-                  {isEs ? '2. Fecha Preferida (Opcional)' : '2. Target Travel Date (Optional)'}
-                </label>
-                <input
-                  type="date"
-                  min={panamaToday}
-                  value={targetDates}
-                  onChange={(e) => {
-                    setTargetDates(e.target.value);
-                    clearFieldError('targetDate');
-                  }}
-                  className={`w-full px-4 py-2.5 text-sm rounded-xl border ${
-                    formErrors.targetDate ? 'border-red-400 bg-red-50/30' : 'border-[#cbd5e1] bg-[#faf8f5]'
-                  } focus:outline-none focus:border-[#0f766e]`}
-                />
-                {formErrors.targetDate ? (
-                  <p className="text-xs text-red-600 mt-1">{formErrors.targetDate}</p>
-                ) : (
-                  <p className="text-[11px] text-[#64748b] mt-1">
-                    {isEs ? 'Déjelo vacío si su fecha es flexible.' : 'Leave blank if your travel dates are flexible.'}
-                  </p>
-                )}
-              </div>
+            {/* Catamaran Specific Options if Catamaran Charter selected */}
+            {charterType === 'catamaran' && (
+              <div className="p-4 bg-[#f0fdfa]/60 border border-[#ccfbf1] rounded-2xl space-y-4 animate-fadeIn">
+                <div className="flex items-center gap-2 text-[#0f766e] font-semibold text-xs uppercase tracking-wider">
+                  <Anchor className="w-4 h-4" />
+                  <span>{isEs ? 'Configuración de Catamarán' : 'Catamaran Charter Details'}</span>
+                </div>
 
-              <div>
-                <label className="block text-xs font-mono uppercase tracking-wider text-[#475569] mb-1.5">
-                  {isEs ? 'Número de Pasajeros' : 'Number of Travelers'}
-                </label>
-                <div className="flex items-center gap-3 py-1">
-                  <div className="flex-1 p-2 bg-[#faf8f5] rounded-xl border border-[#e2d8c5] flex items-center justify-between text-xs">
-                    <span>{isEs ? 'Adultos:' : 'Adults:'}</span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        aria-label={isEs ? 'Disminuir adultos' : 'Decrease adults'}
-                        onClick={() => {
-                          setAdults((p) => Math.max(1, p - 1));
-                          clearFieldError('travelers');
-                        }}
-                        className="w-6 h-6 rounded bg-white border border-[#cbd5e1] cursor-pointer"
-                      >
-                        -
-                      </button>
-                      <span className="w-6 text-center font-bold">{adults}</span>
-                      <button
-                        type="button"
-                        aria-label={isEs ? 'Aumentar adultos' : 'Increase adults'}
-                        onClick={() => {
-                          setAdults((p) => Math.min(50, p + 1));
-                          clearFieldError('travelers');
-                        }}
-                        className="w-6 h-6 rounded bg-white border border-[#cbd5e1] cursor-pointer"
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
-                  <div className="flex-1 p-2 bg-[#faf8f5] rounded-xl border border-[#e2d8c5] flex items-center justify-between text-xs">
-                    <span>{isEs ? 'Niños:' : 'Kids:'}</span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        aria-label={isEs ? 'Disminuir niños' : 'Decrease children'}
-                        onClick={() => {
-                          setChildren((p) => Math.max(0, p - 1));
-                          clearFieldError('travelers');
-                        }}
-                        className="w-6 h-6 rounded bg-white border border-[#cbd5e1] cursor-pointer"
-                      >
-                        -
-                      </button>
-                      <span className="w-6 text-center font-bold">{children}</span>
-                      <button
-                        type="button"
-                        aria-label={isEs ? 'Aumentar niños' : 'Increase children'}
-                        onClick={() => {
-                          setChildren((p) => Math.min(50, p + 1));
-                          clearFieldError('travelers');
-                        }}
-                        className="w-6 h-6 rounded bg-white border border-[#cbd5e1] cursor-pointer"
-                      >
-                        +
-                      </button>
-                    </div>
+                {/* Charter Subtype */}
+                <div>
+                  <label className="block text-xs font-mono uppercase tracking-wider text-[#475569] mb-2">
+                    {isEs ? 'Modalidad de Chárter:' : 'Charter Subtype:'}
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCatamaranSubtype('overnight')}
+                      className={`p-3 rounded-xl border text-left text-xs transition-all cursor-pointer ${
+                        catamaranSubtype === 'overnight'
+                          ? 'bg-[#0f766e] text-white border-[#0f766e] font-medium'
+                          : 'bg-white text-[#475569] border-[#cbd5e1] hover:border-[#0f766e]'
+                      }`}
+                    >
+                      <div className="font-bold">{isEs ? 'Chárter Nocturno (Recomendado)' : 'Overnight Charter (Recommended)'}</div>
+                      <div className="text-[11px] opacity-90">{isEs ? 'Mínimo 2 días / 1 noche' : 'Minimum 2 days / 1 night'}</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCatamaranSubtype('day-charter')}
+                      className={`p-3 rounded-xl border text-left text-xs transition-all cursor-pointer ${
+                        catamaranSubtype === 'day-charter'
+                          ? 'bg-[#0f766e] text-white border-[#0f766e] font-medium'
+                          : 'bg-white text-[#475569] border-[#cbd5e1] hover:border-[#0f766e]'
+                      }`}
+                    >
+                      <div className="font-bold">{isEs ? 'Chárter de Día Excepcional' : 'Exceptional Day Charter'}</div>
+                      <div className="text-[11px] opacity-90">{isEs ? 'Duración de 1 día (Sujeto a disponibilidad)' : '1 day duration (Subject to availability)'}</div>
+                    </button>
                   </div>
                 </div>
-                {formErrors.travelers && <p className="text-xs text-red-600 mt-1">{formErrors.travelers}</p>}
+
+                {/* Ground Transportation Options */}
+                <div>
+                  <label className="block text-xs font-mono uppercase tracking-wider text-[#475569] mb-2">
+                    {isEs ? 'Transporte Terrestre 4x4 desde Ciudad de Panamá:' : 'Ground Transportation from Panama City:'}
+                  </label>
+                  <div className="space-y-2">
+                    {[
+                      { id: 'shared-4x4', label: isEs ? 'Transporte compartido 4x4 ida y vuelta (recogida en hotel opcional)' : 'Shared 4x4 round-trip from Panama City (hotel pickup optional)' },
+                      { id: 'private-4x4', label: isEs ? 'Traslado privado en vehículo 4x4 exclusivo ida y vuelta' : 'Private dedicated 4x4 SUV round-trip transfer from Panama City' },
+                      { id: 'self-arranged', label: isEs ? 'Organizado por su cuenta / conduciendo su propio 4x4 ida y vuelta al puerto' : 'Self-arranged / driving own 4x4 round-trip to Cartí port' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setGroundTransport(opt.id as GroundTransportOption)}
+                        className={`w-full p-2.5 rounded-xl border text-left text-xs transition-all flex items-center gap-2.5 cursor-pointer ${
+                          groundTransport === opt.id
+                            ? 'bg-white border-[#0f766e] text-[#0f766e] font-medium shadow-2xs'
+                            : 'bg-white/60 border-[#cbd5e1] text-[#475569]'
+                        }`}
+                      >
+                        <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${groundTransport === opt.id ? 'border-[#0f766e] bg-[#0f766e] text-white' : 'border-[#cbd5e1]'}`}>
+                          {groundTransport === opt.id && <Check className="w-2.5 h-2.5" />}
+                        </div>
+                        <span>{opt.label}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Hotel Pickup Address Input (Strictly Optional) */}
+                  {(groundTransport === 'shared-4x4' || groundTransport === 'private-4x4') && (
+                    <div className="mt-2.5">
+                      <input
+                        type="text"
+                        placeholder={isEs ? 'Nombre del hotel o dirección de recogida en Ciudad de Panamá (Opcional)' : 'Hotel name or pickup address in Panama City (Optional)'}
+                        value={hotelPickupAddress}
+                        onChange={(e) => setHotelPickupAddress(e.target.value)}
+                        className="w-full px-3.5 py-2 text-xs rounded-xl border border-[#cbd5e1] bg-white focus:outline-none focus:border-[#0f766e]"
+                      />
+                      <p className="text-[10px] text-[#64748b] mt-1">
+                        {isEs ? 'Opcional: Indíquelo sólo si ya conoce su ubicación de recogida.' : 'Optional: Provide only if you already know your pickup location.'}
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Boat Transfer Options */}
+                <div>
+                  <label className="block text-xs font-mono uppercase tracking-wider text-[#475569] mb-2">
+                    {isEs ? 'Traslado en Lancha desde el Puerto de Cartí:' : 'Port Boat Transfer to Catamaran:'}
+                  </label>
+                  <div className="space-y-2">
+                    {[
+                      { id: 'shared-boat', label: isEs ? 'Lancha compartida (puede incluir paradas en otros catamaranes y mayor tiempo de traslado)' : 'Shared motorboat transfer from Cartí port with intermediate stops at other catamarans and longer transfer times' },
+                      { id: 'private-boat', label: isEs ? 'Lancha rápida privada y directa desde el puerto al catamarán' : 'Private dedicated speedboat transfer straight from Cartí port to your catamaran' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setBoatTransferOption(opt.id as BoatTransferOption)}
+                        className={`w-full p-2.5 rounded-xl border text-left text-xs transition-all flex items-center gap-2.5 cursor-pointer ${
+                          boatTransferOption === opt.id
+                            ? 'bg-white border-[#0f766e] text-[#0f766e] font-medium shadow-2xs'
+                            : 'bg-white/60 border-[#cbd5e1] text-[#475569]'
+                        }`}
+                      >
+                        <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${boatTransferOption === opt.id ? 'border-[#0f766e] bg-[#0f766e] text-white' : 'border-[#cbd5e1]'}`}>
+                          {boatTransferOption === opt.id && <Check className="w-2.5 h-2.5" />}
+                        </div>
+                        <span>{opt.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Catamaran Photo Discreet Caption */}
+                <p className="text-[11px] text-[#0f766e] italic">
+                  {isEs ? '* Imagen ilustrativa que muestra la clase estándar de catamarán operada en San Blas.' : '* Illustrative image showing standard catamaran class operated in San Blas.'}
+                </p>
               </div>
+            )}
+
+            {/* Step 2: Dates & Group with Distinct Date Preference */}
+            <div className="space-y-4 pt-2 border-t border-[#f1f5f9]">
+              <label className="block text-xs font-mono uppercase tracking-wider text-[#475569]">
+                {isEs ? '2. Fechas de Viaje y Viajeros' : '2. Travel Dates & Travelers'}
+              </label>
+
+              {/* Date Preference Selector for Catamaran */}
+              {charterType === 'catamaran' && (
+                <div className="grid grid-cols-3 gap-2 pb-2">
+                  {[
+                    { id: 'exact', label: isEs ? 'Fechas exactas' : 'Exact dates' },
+                    { id: 'flexible', label: isEs ? 'Fechas flexibles' : 'Specific flexible dates' },
+                    { id: 'undecided', label: isEs ? 'Por definir (Sin fecha)' : 'Undecided / No date yet' },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setDatePreference(opt.id as DatePreferenceType)}
+                      className={`p-2 rounded-xl border text-center text-xs transition-all cursor-pointer ${
+                        datePreference === opt.id
+                          ? 'bg-[#0f766e] text-white border-[#0f766e] font-medium'
+                          : 'bg-[#faf8f5] text-[#475569] border-[#cbd5e1] hover:border-[#0f766e]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {(charterType !== 'catamaran' || datePreference !== 'undecided') && (
+                <>
+                  {charterType === 'catamaran' && catamaranSubtype === 'overnight' ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-[11px] font-medium text-[#64748b] mb-1">
+                          {isEs ? 'Fecha de Llegada (Check-in) *' : 'Arrival Date (Check-in) *'}
+                        </label>
+                        <input
+                          type="date"
+                          min={panamaToday}
+                          value={arrivalDate}
+                          onChange={(e) => {
+                            setArrivalDate(e.target.value);
+                            clearFieldError('dates');
+                          }}
+                          className={`w-full px-4 py-2.5 text-sm rounded-xl border ${
+                            formErrors.dates ? 'border-red-400 bg-red-50/30' : 'border-[#cbd5e1] bg-[#faf8f5]'
+                          } focus:outline-none focus:border-[#0f766e]`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-[#64748b] mb-1">
+                          {isEs ? 'Fecha de Salida (Check-out) *' : 'Departure Date (Check-out) *'}
+                        </label>
+                        <input
+                          type="date"
+                          min={arrivalDate || panamaToday}
+                          value={departureDate}
+                          onChange={(e) => {
+                            setDepartureDate(e.target.value);
+                            clearFieldError('dates');
+                          }}
+                          className={`w-full px-4 py-2.5 text-sm rounded-xl border ${
+                            formErrors.dates ? 'border-red-400 bg-red-50/30' : 'border-[#cbd5e1] bg-[#faf8f5]'
+                          } focus:outline-none focus:border-[#0f766e]`}
+                        />
+                      </div>
+                      {formErrors.dates && (
+                        <p className="text-xs text-red-600 sm:col-span-2 mt-1">{formErrors.dates}</p>
+                      )}
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="block text-[11px] font-medium text-[#64748b] mb-1">
+                        {isEs ? 'Fecha Preferida de Viaje' : 'Target Travel Date'}
+                      </label>
+                      <input
+                        type="date"
+                        min={panamaToday}
+                        value={targetDates}
+                        onChange={(e) => {
+                          setTargetDates(e.target.value);
+                          clearFieldError('targetDate');
+                        }}
+                        className={`w-full px-4 py-2.5 text-sm rounded-xl border ${
+                          formErrors.targetDate ? 'border-red-400 bg-red-50/30' : 'border-[#cbd5e1] bg-[#faf8f5]'
+                        } focus:outline-none focus:border-[#0f766e]`}
+                      />
+                      {formErrors.targetDate && (
+                        <p className="text-xs text-red-600 mt-1">{formErrors.targetDate}</p>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* Travelers Selection & Total Guest Count Display */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                <div className="p-3 bg-[#faf8f5] rounded-xl border border-[#e2d8c5] flex items-center justify-between text-xs">
+                  <span>{isEs ? 'Adultos:' : 'Adults:'}</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdults((p) => Math.max(1, p - 1));
+                        clearFieldError('travelers');
+                      }}
+                      className="w-6 h-6 rounded bg-white border border-[#cbd5e1] cursor-pointer"
+                    >
+                      -
+                    </button>
+                    <span className="w-6 text-center font-bold">{adults}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdults((p) => Math.min(50, p + 1));
+                        clearFieldError('travelers');
+                      }}
+                      className="w-6 h-6 rounded bg-white border border-[#cbd5e1] cursor-pointer"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+
+                <div className="p-3 bg-[#faf8f5] rounded-xl border border-[#e2d8c5] flex items-center justify-between text-xs">
+                  <span>{isEs ? 'Niños:' : 'Children:'}</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setChildren((p) => Math.max(0, p - 1));
+                        clearFieldError('travelers');
+                      }}
+                      className="w-6 h-6 rounded bg-white border border-[#cbd5e1] cursor-pointer"
+                    >
+                      -
+                    </button>
+                    <span className="w-6 text-center font-bold">{children}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setChildren((p) => Math.min(50, p + 1));
+                        clearFieldError('travelers');
+                      }}
+                      className="w-6 h-6 rounded bg-white border border-[#cbd5e1] cursor-pointer"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Total Guest Count & Bilingual Instruction */}
+              <div className="p-3 bg-[#f0fdfa] border border-[#ccfbf1] rounded-xl text-xs text-[#0f766e] space-y-1">
+                <div className="flex items-center justify-between font-medium">
+                  <span>{isEs ? 'Total de Pasajeros:' : 'Total Guests:'}</span>
+                  <span className="font-mono font-bold text-sm">{adults + children} ({adults} {isEs ? 'Adultos' : 'Adults'}, {children} {isEs ? 'Niños' : 'Children'})</span>
+                </div>
+                <p className="text-[11px] text-[#047857] italic">
+                  {isEs ? 'Por favor, inclúyete en el número total de pasajeros.' : 'Please include yourself in the guest count.'}
+                </p>
+              </div>
+
+              {/* Estimated Group Size Checkbox for Catamaran */}
+              {charterType === 'catamaran' && (
+                <label className="flex items-center gap-2 text-xs text-[#475569] cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={estimatedGroupSize}
+                    onChange={(e) => setEstimatedGroupSize(e.target.checked)}
+                    className="rounded border-[#cbd5e1] text-[#0f766e] focus:ring-[#0f766e]"
+                  />
+                  <span>{isEs ? 'Tamaño de grupo estimado (números exactos se finalizarán con el conserje)' : 'Estimated group size (exact numbers to be finalized with our concierge)'}</span>
+                </label>
+              )}
+
+              {/* Dynamic Child Ages Inputs */}
+              {children > 0 && (
+                <div className="p-3 bg-[#faf8f5] rounded-xl border border-[#e2d8c5] space-y-2 animate-fadeIn">
+                  <div className="text-xs font-medium text-[#475569]">
+                    {isEs ? 'Edades de los niños:' : 'Ages of children:'}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {childAges.map((age, idx) => (
+                      <div key={idx} className="flex items-center gap-1.5">
+                        <span className="text-[11px] text-[#64748b]">#{idx + 1}:</span>
+                        <input
+                          type="number"
+                          min="0"
+                          max="17"
+                          value={age}
+                          onChange={(e) => {
+                            const val = parseInt(e.target.value, 10) || 0;
+                            setChildAges((prev) => {
+                              const next = [...prev];
+                              next[idx] = val;
+                              return next;
+                            });
+                          }}
+                          className="w-full px-2.5 py-1 text-xs rounded border border-[#cbd5e1] bg-white text-center"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {formErrors.travelers && <p className="text-xs text-red-600 mt-1">{formErrors.travelers}</p>}
             </div>
 
             {/* Step 3: Interests */}
@@ -371,7 +691,7 @@ export const PrivateCustomFlow: React.FC<PrivateCustomFlowProps> = ({
                 {isEs ? '3. Intereses y Preferencias' : '3. Interests & Priorities'}
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {interestOptions.map((item) => {
+                {activeInterests.map((item) => {
                   const isChecked = interests.includes(item.id);
                   return (
                     <button
@@ -398,7 +718,7 @@ export const PrivateCustomFlow: React.FC<PrivateCustomFlowProps> = ({
               </div>
             </div>
 
-            {/* Step 4: Contact Information */}
+            {/* Step 4: Contact Information with Explicit Country Code Selection */}
             <div className="space-y-4 pt-2 border-t border-[#f1f5f9]">
               <label className="block text-xs font-mono uppercase tracking-wider text-[#475569] mb-1">
                 {isEs ? '4. Información de Contacto' : '4. Contact Information'}
@@ -438,29 +758,44 @@ export const PrivateCustomFlow: React.FC<PrivateCustomFlowProps> = ({
                 </div>
               </div>
 
-              <div>
-                <input
-                  type="tel"
-                  placeholder={isEs ? 'WhatsApp / Teléfono Móvil *' : 'WhatsApp / Mobile Phone *'}
-                  value={phone}
-                  onChange={(e) => {
-                    setPhone(e.target.value);
-                    clearFieldError('phone');
-                  }}
-                  className={`w-full px-4 py-2.5 text-sm rounded-xl border ${
-                    formErrors.phone ? 'border-red-400 bg-red-50/30' : 'border-[#cbd5e1] bg-[#faf8f5]'
-                  } focus:outline-none focus:border-[#0f766e]`}
-                />
-                {formErrors.phone && <p className="text-xs text-red-600 mt-1">{formErrors.phone}</p>}
+              {/* Explicit Country Code Selection & Phone */}
+              <div className="flex gap-2">
+                <select
+                  value={countryCode}
+                  onChange={(e) => setCountryCode(e.target.value)}
+                  className="w-44 px-3 py-2.5 text-xs rounded-xl border border-[#cbd5e1] bg-[#faf8f5] focus:outline-none focus:border-[#0f766e] cursor-pointer"
+                >
+                  {COUNTRY_CODES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.country}
+                    </option>
+                  ))}
+                </select>
+
+                <div className="flex-1">
+                  <input
+                    type="tel"
+                    placeholder={isEs ? 'Número de WhatsApp / Móvil *' : 'WhatsApp / Mobile Number *'}
+                    value={phone}
+                    onChange={(e) => {
+                      setPhone(e.target.value);
+                      clearFieldError('phone');
+                    }}
+                    className={`w-full px-4 py-2.5 text-sm rounded-xl border ${
+                      formErrors.phone ? 'border-red-400 bg-red-50/30' : 'border-[#cbd5e1] bg-[#faf8f5]'
+                    } focus:outline-none focus:border-[#0f766e]`}
+                  />
+                </div>
               </div>
+              {formErrors.phone && <p className="text-xs text-red-600 mt-1">{formErrors.phone}</p>}
 
               <div>
                 <textarea
                   rows={3}
                   placeholder={
                     isEs
-                      ? 'Cuéntenos más sobre su viaje, fechas flexibles, horarios deseados o requisitos particulares...'
-                      : 'Tell us more about your ideal trip, flexible dates, timing, or special requests...'
+                      ? 'Cuéntenos más sobre su viaje, horarios deseados o requisitos particulares...'
+                      : 'Tell us more about your ideal trip, timing, or special requests...'
                   }
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
@@ -609,9 +944,9 @@ export const PrivateCustomFlow: React.FC<PrivateCustomFlowProps> = ({
               {assignedBookingRef && <span className="font-mono text-[11px] text-[#0f766e]">{assignedBookingRef}</span>}
             </div>
             <div><span className="text-[#64748b]">{isEs ? 'Tipo:' : 'Type:'}</span> {selectedCharterTitle}</div>
-            <div><span className="text-[#64748b]">{isEs ? 'Fecha:' : 'Date:'}</span> {targetDates || 'Flexible'}</div>
-            <div><span className="text-[#64748b]">{isEs ? 'Viajeros:' : 'Travelers:'}</span> {adults + children} ({adults} {isEs ? 'Adultos' : 'Adults'}, {children} {isEs ? 'Niños' : 'Children'})</div>
-            <div><span className="text-[#64748b]">{isEs ? 'Contacto:' : 'Contact:'}</span> {email.trim().toLowerCase()} · {phone.trim()}</div>
+            <div><span className="text-[#64748b]">{isEs ? 'Fechas:' : 'Dates:'}</span> {charterType === 'catamaran' && datePreference === 'undecided' ? (isEs ? 'Flexibles / Por definir' : 'Flexible / Undecided') : charterType === 'catamaran' && catamaranSubtype === 'overnight' && arrivalDate && departureDate ? `${arrivalDate} al ${departureDate}` : targetDates || 'Flexible'}</div>
+            <div><span className="text-[#64748b]">{isEs ? 'Total Huéspedes (incluyéndole):' : 'Total Guests (including yourself):'}</span> {totalGuestsIncludingSubmitter} ({adults} {isEs ? 'Adultos' : 'Adults'}, {children} {isEs ? 'Niños' : 'Children'})</div>
+            <div><span className="text-[#64748b]">{isEs ? 'Contacto:' : 'Contact:'}</span> {email.trim().toLowerCase()} · {countryCode} {phone.trim()}</div>
           </div>
 
           {/* Direct WhatsApp Option */}

@@ -541,7 +541,8 @@ export async function loadAuthoritativeBookingRulesConfig(
       }
 
       const endpoint = options.apiEndpoint || '/api/booking-rules';
-      const response = await fetchImpl(endpoint, {
+      const actualFetch = fetchImpl === (typeof window !== 'undefined' ? window.fetch : fetch) && typeof window !== 'undefined' ? window.fetch.bind(window) : (fetchImpl || fetch);
+      const response = await actualFetch(endpoint, {
         method: 'GET',
         headers: { Accept: 'application/json' },
       });

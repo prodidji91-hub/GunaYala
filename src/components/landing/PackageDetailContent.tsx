@@ -500,6 +500,11 @@ export const PackageDetailContent: React.FC<PackageDetailContentProps> = ({
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent pointer-events-none" />
               </div>
+              {pkg.plannerCategory === 'catamaran' && (
+                <p className="text-[11px] text-[#A39379] italic mt-2 text-center lg:text-left">
+                  {isEs ? '* Imagen ilustrativa que muestra la clase estándar de catamarán operada en San Blas.' : '* Illustrative image showing standard catamaran class operated in San Blas.'}
+                </p>
+              )}
             </div>
           </div>
         </div>

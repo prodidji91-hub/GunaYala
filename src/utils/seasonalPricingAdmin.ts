@@ -16,6 +16,7 @@ import {
   validateSeasonalPeriodsConfig,
 } from './seasonalPricing';
 import { isStrictCalendarDateISO } from '../services/seasonalPricingService';
+import { ensureValidUUID, generateValidUUID } from './uuid';
 
 export type AdminLanguage = 'en' | 'es';
 
@@ -187,7 +188,7 @@ export function createDraftFromSnapshot(snapshot: AdminPackageSnapshot): AdminPr
     versionNumber: snapshot.versionNumber,
     configVersion: snapshot.configVersion,
     periods: snapshot.periods.map((p) => ({
-      id: p.id,
+      id: ensureValidUUID(p.id),
       name: { en: p.name.en, es: p.name.es },
       startDate: p.startDate,
       endDate: p.endDate,
@@ -287,10 +288,8 @@ export function validatePeriodCandidate(
 
   const candidateId =
     form.id && form.id.trim()
-      ? form.id.trim()
-      : typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID()
-      : `period-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      ? ensureValidUUID(form.id)
+      : generateValidUUID();
 
   const candidatePeriod: SeasonalPeriod = {
     id: candidateId,
@@ -577,6 +576,14 @@ export type FetchAdminConfigOutcome =
       error: BilingualText;
     };
 
+async function safeFetch(fetchFn: typeof fetch, url: string, init?: RequestInit): Promise<Response> {
+  const f = fetchFn || (typeof window !== 'undefined' ? window.fetch : fetch);
+  if (typeof window !== 'undefined' && (f === window.fetch || f === window.fetch?.bind(window))) {
+    return window.fetch.bind(window)(url, init);
+  }
+  return f(url, init);
+}
+
 /**
  * Loads full seasonal pricing configuration & audit logs from /api/admin/seasonal-pricing.
  */
@@ -597,7 +604,7 @@ export async function fetchAdminSeasonalPricingConfig(params: {
   }
 
   try {
-    const response = await params.fetchFn(params.apiEndpoint, {
+    const response = await safeFetch(params.fetchFn, params.apiEndpoint, {
       method: 'GET',
       headers: {
         Accept: 'application/json',
@@ -727,7 +734,7 @@ export async function saveAdminSeasonalPricingConfig(params: {
     .map((p) => p.id);
 
   try {
-    const response = await params.fetchFn(params.apiEndpoint, {
+    const response = await safeFetch(params.fetchFn, params.apiEndpoint, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',

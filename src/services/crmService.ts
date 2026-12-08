@@ -21,19 +21,43 @@ export class CrmService {
     if (!isSupabaseConfigured || !supabase) {
       throw new Error('Supabase is not configured.');
     }
-    const { data, error } = await supabase
-      .from('crm_inquiries')
-      .select(`
-        *,
-        customer:crm_customers(*),
-        quotations(*)
-      `)
-      .order('created_at', { ascending: false });
+    const [{ data, error }, { data: bookingReqs }] = await Promise.all([
+      supabase
+        .from('crm_inquiries')
+        .select(`
+          *,
+          customer:crm_customers(*),
+          quotations(*)
+        `)
+        .order('created_at', { ascending: false }),
+      supabase.from('booking_requests').select('*'),
+    ]);
 
     if (error) {
       throw new Error(`Failed to load inquiries: ${error.message}`);
     }
-    return data || [];
+
+    const inquiries = data || [];
+    return inquiries.map((inq: any) => {
+      let matchedBr = null;
+      if (bookingReqs && inq.id) {
+        const matchingBrs = bookingReqs.filter((br: any) => br.inquiry_id && br.inquiry_id === inq.id);
+        if (matchingBrs.length > 0) {
+          // Handle ambiguity safely: if multiple booking requests share an inquiry_id, pick the most recent by created_at
+          matchingBrs.sort((a: any, b: any) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
+          matchedBr = matchingBrs[0];
+        }
+      }
+      return {
+        ...inq,
+        adults: inq.adults !== undefined && inq.adults !== null 
+          ? Number(inq.adults) 
+          : (matchedBr && matchedBr.adults !== undefined && matchedBr.adults !== null ? Number(matchedBr.adults) : undefined),
+        children: inq.children !== undefined && inq.children !== null 
+          ? Number(inq.children) 
+          : (matchedBr && matchedBr.children !== undefined && matchedBr.children !== null ? Number(matchedBr.children) : undefined),
+      };
+    });
   }
 
   public async createCustomer(customer: { full_name: string; email?: string; whatsapp?: string }): Promise<CrmCustomer> {

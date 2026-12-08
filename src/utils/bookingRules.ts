@@ -615,8 +615,8 @@ export function getPanamaMinSelectableDateISO(
     minOffsetDays = effective.strictestMinAdvanceNoticeDays;
   }
 
-  // If next-day cutoff has already passed in Panama for tomorrow, advance min selectable
-  if (minOffsetDays <= 1 && effective.strictestCutoffTimePanama) {
+  // If next-day cutoff has already passed in Panama for tomorrow, advance min selectable (Day Tours only)
+  if (scope === 'day-tour' && minOffsetDays <= 1 && effective.strictestCutoffTimePanama) {
     const nowMins = panamaNow.hours * 60 + panamaNow.minutes;
     const cutoffMins = timeToMinutes(effective.strictestCutoffTimePanama);
     if (nowMins >= cutoffMins) {
@@ -804,8 +804,8 @@ export function evaluateDateSelectability(
     }
   }
 
-  // 7. Next-day booking cutoff time check (America/Panama HH:MM)
-  if (dateTrimmed === tomorrowPanama && effective.strictestCutoffTimePanama) {
+  // 7. Next-day booking cutoff time check (America/Panama HH:MM) — Day Tours only
+  if (scope === 'day-tour' && dateTrimmed === tomorrowPanama && effective.strictestCutoffTimePanama) {
     const currentMinutesOfDay = panamaNow.hours * 60 + panamaNow.minutes;
     const cutoffMinutesOfDay = timeToMinutes(effective.strictestCutoffTimePanama);
 

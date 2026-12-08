@@ -1,3 +1,4 @@
+import { ensureValidUUID } from './uuid';
 import {
   BookingRulesConfiguration,
   BookingRuleScope,
@@ -37,7 +38,20 @@ export interface BookingRulesAdminDraft {
 }
 
 export function createBookingRulesDraft(config: BookingRulesConfiguration): BookingRulesAdminDraft {
-  return JSON.parse(JSON.stringify(config));
+  const cloned: BookingRulesAdminDraft = JSON.parse(JSON.stringify(config));
+  if (Array.isArray(cloned.blackoutPeriods)) {
+    cloned.blackoutPeriods = cloned.blackoutPeriods.map((b) => ({
+      ...b,
+      id: ensureValidUUID(b.id),
+    }));
+  }
+  if (Array.isArray(cloned.datePassengerLimits)) {
+    cloned.datePassengerLimits = cloned.datePassengerLimits.map((l) => ({
+      ...l,
+      id: ensureValidUUID(l.id),
+    }));
+  }
+  return cloned;
 }
 
 export function hasUnsavedBookingRulesChanges(

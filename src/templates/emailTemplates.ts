@@ -83,7 +83,7 @@ export function generateCustomerAcknowledgementEmail(p: BookingEmailPayload): {
               <tr><td class="label">${isEs ? 'Experiencia:' : 'Experience:'}</td><td class="value">${p.experienceTitle}</td></tr>
               <tr><td class="label">${isEs ? 'Tipo de Viaje:' : 'Trip Type:'}</td><td class="value">${p.bookingType.toUpperCase()}</td></tr>
               ${p.targetDate ? `<tr><td class="label">${isEs ? 'Fecha de Viaje:' : 'Target Travel Date:'}</td><td class="value">${p.targetDate}</td></tr>` : ''}
-              ${p.nights ? `<tr><td class="label">${isEs ? 'Duración:' : 'Duration:'}</td><td class="value">${p.nights} ${isEs ? 'Noches' : 'Nights'}</td></tr>` : ''}
+              ${p.nights ? `<tr><td class="label">${isEs ? 'Duración:' : 'Duration:'}</td><td class="value">${p.nights}</td></tr>` : ''}
               <tr><td class="label">${isEs ? 'Viajeros:' : 'Travelers:'}</td><td class="value">${p.adults + p.children} (${p.adults} Adults, ${p.children} Children)</td></tr>
               ${p.accommodationPreference ? `<tr><td class="label">${isEs ? 'Alojamiento:' : 'Accommodation:'}</td><td class="value">${p.accommodationPreference}</td></tr>` : ''}
               ${p.pickupLocation ? `<tr><td class="label">${isEs ? 'Punto de Recogida:' : 'Pickup Location:'}</td><td class="value">${p.pickupLocation}</td></tr>` : ''}
@@ -165,9 +165,9 @@ export function generatePetraNotificationEmail(p: BookingEmailPayload): {
             <tr><td class="label">WhatsApp / Phone:</td><td><a href="https://wa.me/${p.customerPhone.replace(/[^0-9]/g, '')}">${p.customerPhone}</a></td></tr>
             <tr><td class="label">Experience:</td><td>${p.experienceTitle} (${p.bookingType.toUpperCase()})</td></tr>
             <tr><td class="label">Target Travel Date:</td><td>${p.targetDate || 'Flexible'}</td></tr>
-            <tr><td class="label">Nights / Duration:</td><td>${p.nights || 'N/A'}</td></tr>
+            <tr><td class="label">Nights / Duration:</td><td>${p.nights || 'Travel dates and duration pending confirmation'}</td></tr>
             <tr><td class="label">Travelers:</td><td>${p.adults + p.children} (${p.adults} Adults, ${p.children} Children)</td></tr>
-            <tr><td class="label">Accommodation:</td><td>${p.accommodationPreference || 'Standard'}</td></tr>
+            <tr><td class="label">Accommodation:</td><td>${p.accommodationPreference || 'None (Catamaran Charter)'}</td></tr>
             <tr><td class="label">Pickup Address:</td><td>${p.pickupLocation || 'None specified'}</td></tr>
             <tr><td class="label">Special Requests:</td><td>${p.specialNotes || 'None'}</td></tr>
             <tr><td class="label">Language:</td><td>${p.customerLanguage.toUpperCase()}</td></tr>

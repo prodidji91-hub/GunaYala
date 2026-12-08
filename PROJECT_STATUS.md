@@ -110,7 +110,7 @@
 | **Panama City Day Tour** | `DONE` | Documented USD $142/person. Includes 4x4, boat, 2 islands, Natural Pool, lunch + drink, snorkel gear, Guna guide. |
 | **Guna Yala Port Day Tour** | `DONE` | Documented USD $69/person. Includes boat, 2 islands, Natural Pool, lunch + drink, snorkel gear, Guna guide. |
 | **Private Day Tours** | `DONE` | Inquiry-first booking flow integrated. |
-| **Catamaran Experiences** | `DONE` | Dedicated experience card & inquiry flow; map catamaran decorative representation. |
+| **Catamaran Experiences** | `DONE` | Phase 3.5.3 finalized: Retrieved and displayed existing `special_notes` in `CrmDashboard.tsx` expandable inquiry details section. Rendered clean structured format for charter subtype, travel dates/duration (displaying *"Travel dates and duration pending confirmation"* when undecided), accurate passenger breakdown (*"X guests (Y adults, Z children)"*), children's ages, estimated group size, ground transport, pickup address, boat transfer, and interests/notes. Zero database schema changes required. |
 | **Sailing Boat Experiences** | `DONE` | Dedicated experience category & inquiry flow. |
 | **Customized Multi-Island Trips** | `DONE` | Multi-day planner integration. |
 
@@ -146,6 +146,8 @@
 | **Pre-Integration Security & SQL Hardening (Phase 3.2D.1A)** | `DONE` | Server-authoritative feature flag precedence, fail-closed planner & public pricing sync, targeted SQL RPC upserts/clear guards, in-UI admin modals, price-neutral Panama City SEO/prerender, and Section G PagueloFacil protection preserved. Feature flags remain `false` pending live DB provisioning. |
 | **Final SQL Migration Corrections (Phase 3.2D.2A)** | `DONE` | Revoked direct admin table writes (SELECT-only RLS + `service_role` RPCs), added explicit deletion IDs (`deletedPeriodIds`/`deletedSettingIds`/`deletedBlackoutIds`/`deletedDateLimitIds`), locked Panama City 7% ITBMS & Cartí Port $69/0%, enforced `BEGIN`/`COMMIT` rerun safety & unique order (`20261202` -> `20261203`), removed `payment_transactions` `ALTER`, and hardened blackout overlap SQL. Pending live Supabase review & execution. |
 | **Client Requirements & Password Safety (Phase 3.2D.2B)** | `DONE` | Confirmed 17:00 Panama day tour cutoff, 1-day overnight advance notice, Guna Yala entrance fees ($22 foreign visitor / $7 citizen & resident 10+ paid locally in cash), post-payment individual passenger info requirement (Full name, Nationality, Passport, DOB) documented for Business Suite, and database password safety audit confirmed zero direct connection strings/passwords in source code (Supabase URL + API keys exclusively). |
+| **Local QA Corrections and CMS Stability (Phase 3.3D through 3.3D.3)** | `DONE` | Implemented complete CMS draft persistence, background refresh protection, and UUID compatibility. Newly created blackout periods, date passenger limits, and seasonal periods now receive valid RFC4122 v4 UUIDs (`crypto.randomUUID()`), and any legacy non-UUID IDs in existing drafts are transparently normalized upon loading. Verified all payment regression tests, TypeScript validation, and production build pass cleanly. |
+| **CRM Booking Relationship Correction (Phase 3.5.4A)** | `DONE` | Replaced email/date fallback matching with exclusive `booking_requests.inquiry_id === crm_inquiries.id` association in `CrmService.getInquiries()`. Added safe ambiguity resolution sorting by `created_at` descending, preserved zero passenger counts, and verified test case GNY-242827 correctly displays 4 guests (2 adults, 2 children). |
 | **Terms and Conditions** | `DONE` | Integrated in PDF and admin quote forms. |
 
 ---
@@ -184,4 +186,12 @@ The existing PagueloFacil payment integration is **business-critical infrastruct
 - **Do not modify production payment credentials.**
 - **Do not deploy without explicit authorization.**
 - **Do not rewrite, refactor, or modify the existing payment system unless explicitly authorized.**
+
+---
+
+## Phase 3.5.4B — Targeted release correction
+- Restored UTF-8 test fixtures and supplied explicit charter type, date preference and country code for the original Test 161. No existing assertion removed.
+- Corrected private charter date validation, selected day-charter date mapping, blank API calendar fields for undecided inquiries, and confirmation passenger totals. CRM no longer assumes that missing passenger breakdowns are all adults.
+- Exact Test 161 assertion executed in isolation with actual project utilities: PASS. Additional offline charter release tests: 15/15 PASS, including actual EN/ES email template rendering. TypeScript transpilation syntax checks passed; this is not a full project type check or production build.
+- Full 191-test rerun and production build remain required on the existing dependency-installed local environment. No external payments, emails, database writes, production feature flag changes, or payment source changes were performed. Existing CJS import.meta warnings left unchanged; persistent production flags remain false.
 

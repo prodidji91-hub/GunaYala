@@ -24,11 +24,14 @@ export interface CrmInquiry {
   arrival_date?: string;
   departure_date?: string;
   travelers_count: number;
+  adults?: number;
+  children?: number;
   inquiry_source: string;
   pipeline_status: PipelineStatus;
   follow_up_date?: string;
   last_contact_date?: string;
   internal_notes?: string;
+  special_notes?: string;
   created_at?: string;
   updated_at?: string;
   customer?: CrmCustomer;

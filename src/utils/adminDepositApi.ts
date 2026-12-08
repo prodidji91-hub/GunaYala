@@ -86,7 +86,8 @@ export async function postAdminDepositPaymentApi<T = Record<string, any>>(
     throw new Error('You must sign in as an authorized quotation administrator.');
   }
 
-  const response = await fetchFn(endpoint, {
+  const actualFetch = fetchFn === (typeof window !== 'undefined' ? window.fetch : fetch) && typeof window !== 'undefined' ? window.fetch.bind(window) : (fetchFn || fetch);
+  const response = await actualFetch(endpoint, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

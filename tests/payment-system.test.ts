@@ -7607,7 +7607,8 @@ async function runPaymentSecurityTests() {
         charterType: cOpt.id,
         customerName: 'Charter Guest',
         customerEmail: 'charter@example.com',
-        customerPhone: '+1 305 555 0190',
+        countryCode: '+1',
+        customerPhone: '305 555 0190',
         targetDate: cOpt.id === 'sailboat' ? '' : '2099-09-12', // Test both flexible blank date & ISO date
         adults: 4,
         children: 2,
@@ -7725,6 +7726,9 @@ async function runPaymentSecurityTests() {
   });
 
   const pcBadValidation = validatePrivateCustomInquiry({
+    charterType: 'private-day',
+    datePreference: 'exact',
+    countryCode: '+507',
     fullName: '',
     email: 'invalid-email',
     phone: '12',
@@ -7735,9 +7739,13 @@ async function runPaymentSecurityTests() {
     customerLanguage: 'es',
   });
   const pcGoodFlexible = validatePrivateCustomInquiry({
+    charterType: 'catamaran',
+    catamaranSubtype: 'overnight',
+    datePreference: 'flexible',
+    countryCode: '+507',
     fullName: 'Carlos Slim',
     email: 'carlos@example.com',
-    phone: '+507 6444-5555',
+    phone: '6444-5555',
     targetDate: '',
     adults: 6,
     children: 2,
@@ -7748,7 +7756,8 @@ async function runPaymentSecurityTests() {
     charterType: 'catamaran',
     customerName: 'Carlos',
     customerEmail: 'carlos@example.com',
-    customerPhone: '+507 6444-5555',
+    countryCode: '+507',
+    customerPhone: '6444-5555',
     targetDate: '',
     adults: 6,
     children: 2,
@@ -7761,7 +7770,8 @@ async function runPaymentSecurityTests() {
     charterType: 'sailboat', // Changed charter
     customerName: 'Carlos',
     customerEmail: 'carlos@example.com',
-    customerPhone: '+507 6444-5555',
+    countryCode: '+507',
+    customerPhone: '6444-5555',
     targetDate: '',
     adults: 6,
     children: 2,

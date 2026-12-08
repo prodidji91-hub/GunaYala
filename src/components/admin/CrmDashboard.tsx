@@ -69,6 +69,7 @@ export const CrmDashboard: React.FC<CrmDashboardProps> = ({
   const [activeTab, setActiveTab] = useState<'inquiries' | 'customers' | 'followups'>('inquiries');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
+  const [expandedInquiryIds, setExpandedInquiryIds] = useState<{ [id: string]: boolean }>({});
 
   // Customer Profile Modal
   const [selectedProfileCustomer, setSelectedProfileCustomer] = useState<CrmCustomer | null>(null);
@@ -555,7 +556,8 @@ export const CrmDashboard: React.FC<CrmDashboardProps> = ({
                       !['Completed', 'Lost', 'Cancelled'].includes(inq.pipeline_status);
 
                     return (
-                      <tr key={inq.id} className="hover:bg-[#faf8f5] transition-colors">
+                      <React.Fragment key={inq.id}>
+                        <tr className="hover:bg-[#faf8f5] transition-colors">
                         <td className="p-4">
                           <button
                             onClick={() => cust && setSelectedProfileCustomer(cust)}
@@ -636,8 +638,16 @@ export const CrmDashboard: React.FC<CrmDashboardProps> = ({
 
                         <td className="p-4 text-right space-x-2">
                           <button
+                            onClick={() => setExpandedInquiryIds((prev) => ({ ...prev, [inq.id]: !prev[inq.id] }))}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-[#f0fdfa] text-[#0f766e] rounded text-[11px] border border-[#ccfbf1] transition-colors cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>{expandedInquiryIds[inq.id] ? tr('Hide', 'Ocultar') : tr('Details', 'Detalles')}</span>
+                          </button>
+
+                          <button
                             onClick={() => cust && onCreateQuotationForInquiry(inq, cust)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#0e3b2f] hover:bg-[#154d3e] text-white rounded text-[11px] font-medium transition-colors shadow-sm"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#0e3b2f] hover:bg-[#154d3e] text-white rounded text-[11px] font-medium transition-colors shadow-sm cursor-pointer"
                             title="Create Quotation linked to this inquiry"
                           >
                             <FileText className="w-3.5 h-3.5 text-[#c9a96e]" />
@@ -645,6 +655,56 @@ export const CrmDashboard: React.FC<CrmDashboardProps> = ({
                           </button>
                         </td>
                       </tr>
+                      {expandedInquiryIds[inq.id] && (() => {
+                        const parseNotes = (notes?: string) => {
+                          if (!notes) return {};
+                          const parts = notes.split('|').map((p) => p.trim());
+                          const parsed: Record<string, string> = {};
+                          for (const part of parts) {
+                            const colonIdx = part.indexOf(':');
+                            if (colonIdx > 0) {
+                              const key = part.substring(0, colonIdx).trim().toLowerCase();
+                              const val = part.substring(colonIdx + 1).trim();
+                              parsed[key] = val;
+                            }
+                          }
+                          return parsed;
+                        };
+                        const notesObj = parseNotes(inq.special_notes);
+                        const datePref = notesObj['date preference'] || notesObj['dates'] || '';
+                        const isUndecided = datePref.toLowerCase().includes('undecided') || datePref.toLowerCase().includes('flexible') || datePref.toLowerCase().includes('definitiva') || !inq.arrival_date;
+                        const travelDatesDisplay = isUndecided
+                          ? tr('Travel dates and duration pending confirmation.', 'Fechas de viaje y duración pendientes de confirmación.')
+                          : `${inq.arrival_date}${inq.departure_date ? ` → ${inq.departure_date}` : ''}`;
+
+                        const hasBreakdown = Number.isInteger(inq.adults) && Number.isInteger(inq.children) && inq.adults! >= 0 && inq.children! >= 0;
+                        const travelersDisplay = hasBreakdown
+                          ? `${inq.adults! + inq.children!} ${tr('guests', 'huéspedes')} (${inq.adults} ${tr('adults', 'adultos')}, ${inq.children} ${tr('children', 'niños')})`
+                          : `${inq.travelers_count ?? '—'} ${tr('guests', 'huéspedes')}`;
+
+                        return (
+                          <tr className="bg-[#f8fafc] border-b border-[#e2e8f0]">
+                            <td colSpan={6} className="p-4 sm:p-6 space-y-3">
+                              <div className="font-serif font-semibold text-[#0e3b2f] text-xs uppercase tracking-wider mb-2">
+                                {tr('Detailed Inquiry Breakdown (Catamaran & Custom Charter)', 'Detalle de la Consulta (Catamarán y Chárter Privado)')}
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs text-[#334155] bg-white p-4 rounded-xl border border-[#cbd5e1]">
+                                <div><strong className="text-[#64748b]">{tr('Charter Subtype:', 'Subtipo de Chárter:')}</strong> {notesObj['subtype'] || notesObj['type'] || '—'}</div>
+                                <div><strong className="text-[#64748b]">{tr('Travel Dates & Duration:', 'Fechas de Viaje y Duración:')}</strong> {travelDatesDisplay}</div>
+                                <div><strong className="text-[#64748b]">{tr('Total Travelers:', 'Total Pasajeros:')}</strong> {travelersDisplay}</div>
+                                <div><strong className="text-[#64748b]">{tr('Children Ages:', 'Edades de Niños:')}</strong> {notesObj['child ages'] || '—'}</div>
+                                <div><strong className="text-[#64748b]">{tr('Estimated Group Size:', 'Tamaño Estimado de Grupo:')}</strong> {notesObj['estimated group size flag'] ? tr('Yes (To be finalized with concierge)', 'Sí (Por finalizar con conserje)') : '—'}</div>
+                                <div><strong className="text-[#64748b]">{tr('Ground Transportation:', 'Transporte Terrestre:')}</strong> {notesObj['ground transport'] || '—'}</div>
+                                <div><strong className="text-[#64748b]">{tr('Pickup Address:', 'Dirección de Recogida:')}</strong> {notesObj['hotel pickup'] || '—'}</div>
+                                <div><strong className="text-[#64748b]">{tr('Boat Transportation:', 'Traslado en Lancha:')}</strong> {notesObj['boat transfer'] || '—'}</div>
+                                <div><strong className="text-[#64748b]">{tr('Interests:', 'Intereses:')}</strong> {notesObj['interests'] || '—'}</div>
+                                <div className="sm:col-span-2 lg:col-span-3"><strong className="text-[#64748b]">{tr('Additional Notes / Message:', 'Notas Adicionales / Mensaje:')}</strong> {notesObj['message'] || inq.internal_notes || '—'}</div>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })()}
+                    </React.Fragment>
                     );
                   })
                 )}
