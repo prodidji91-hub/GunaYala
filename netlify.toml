@@ -373,23 +373,23 @@
   status = 200
 
 [[redirects]]
-  from = "/san-blas-sailing/private-custom"
-  to = "/san-blas-sailing/private-custom/index.html"
+  from = "/san-blas-day-trips/private-custom"
+  to = "/san-blas-day-trips/private-custom/index.html"
   status = 200
 
 [[redirects]]
-  from = "/san-blas-sailing/private-custom/"
-  to = "/san-blas-sailing/private-custom/index.html"
+  from = "/san-blas-day-trips/private-custom/"
+  to = "/san-blas-day-trips/private-custom/index.html"
   status = 200
 
 [[redirects]]
-  from = "/es/san-blas-sailing/private-custom"
-  to = "/es/san-blas-sailing/private-custom/index.html"
+  from = "/es/san-blas-day-trips/private-custom"
+  to = "/es/san-blas-day-trips/private-custom/index.html"
   status = 200
 
 [[redirects]]
-  from = "/es/san-blas-sailing/private-custom/"
-  to = "/es/san-blas-sailing/private-custom/index.html"
+  from = "/es/san-blas-day-trips/private-custom/"
+  to = "/es/san-blas-day-trips/private-custom/index.html"
   status = 200
 
 [[redirects]]

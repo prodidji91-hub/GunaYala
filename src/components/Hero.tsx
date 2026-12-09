@@ -197,7 +197,13 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onExploreClick, onPlanC
   const handleNavScroll = (targetId: string) => {
     const el = document.getElementById(targetId);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth' });
+      const headerOffset = 76;
+      const elementPosition = el.getBoundingClientRect().top;
+      const offsetPosition = elementPosition + window.pageYOffset - headerOffset;
+      window.scrollTo({
+        top: Math.max(0, offsetPosition),
+        behavior: 'smooth',
+      });
     } else {
       onExploreClick();
     }
@@ -299,7 +305,7 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onExploreClick, onPlanC
                 {panels.islands.description}
               </p>
               <button
-                onClick={() => handleNavScroll('islands')}
+                onClick={() => handleNavScroll('experiences')}
                 className="inline-flex items-center justify-center px-6 py-3.5 rounded-full bg-[#C8AC75] hover:bg-[#d8be89] text-[#0B2924] font-semibold text-xs uppercase tracking-[0.2em] shadow-lg hover:shadow-2xl transition-all duration-300 hover:scale-[1.03] active:scale-95 group/btn border border-[#C8AC75] w-full sm:w-auto"
               >
                 <span>{panels.islands.cta}</span>

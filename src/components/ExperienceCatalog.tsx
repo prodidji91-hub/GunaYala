@@ -6,6 +6,7 @@ import {
   getPackagesByParentCategory,
 } from '../data/packageRoutes';
 import { LandingExperienceType } from '../utils/landingRoutes';
+import { PortalOriginRect, isSailingVesselPackage } from './ExperienceCategoryPortal';
 import { SharePackageButton } from './SharePackageButton';
 import {
   AuthoritativeTravelConfigState,
@@ -28,7 +29,12 @@ import {
 interface ExperienceCatalogProps {
   currentLang: Language;
   activeCategory: LandingExperienceType;
-  onSelectCategory: (category: LandingExperienceType) => void;
+  highlightedCategory?: LandingExperienceType | null;
+  onSelectCategory: (
+    category: LandingExperienceType,
+    originRect?: PortalOriginRect,
+    triggerElement?: HTMLElement | null
+  ) => void;
   onOpenPackage: (pkg: PackageRouteEntry) => void;
   onOpenDetails?: (experience: Experience) => void;
   onNavigateToUrl: (url: string) => void;
@@ -43,6 +49,7 @@ interface ExperienceCatalogProps {
 export const ExperienceCatalog: React.FC<ExperienceCatalogProps> = ({
   currentLang,
   activeCategory,
+  highlightedCategory = null,
   onSelectCategory,
   onOpenPackage,
   onNavigateToUrl,
@@ -67,6 +74,27 @@ export const ExperienceCatalog: React.FC<ExperienceCatalogProps> = ({
   const overnightPackages = getPackagesByParentCategory('overnight-stays');
   const sailingPackages = getPackagesByParentCategory('sailing');
 
+  const handleCategorySelect = (
+    category: LandingExperienceType,
+    e: React.MouseEvent<HTMLAnchorElement>
+  ) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+      return;
+    }
+    e.preventDefault();
+    const rect = e.currentTarget.getBoundingClientRect();
+    onSelectCategory(
+      category,
+      {
+        top: rect.top,
+        left: rect.left,
+        width: rect.width,
+        height: rect.height,
+      },
+      e.currentTarget
+    );
+  };
+
   const categoryMeta: Record<
     LandingExperienceType,
     {
@@ -82,7 +110,9 @@ export const ExperienceCatalog: React.FC<ExperienceCatalogProps> = ({
       url: isEs ? '/es/san-blas-day-trips' : '/san-blas-day-trips',
       eyebrow: isEs ? 'Pasadías en San Blas · 1 Día' : 'San Blas Day Tours · Full Day',
       title: isEs ? 'Elige Tu Pasadía' : 'Choose Your Day Tour',
-      subtitle: dayTourRatesDisplay.catalogSubtitle,
+      subtitle: isEs
+        ? 'Excursiones clásicas en lancha rápida, salidas desde puerto y opciones de pasadías privados personalizados.'
+        : 'Classic speed boat day tours, port departures, and customized private day trip experiences.',
       packages: dayTourPackages,
       guideLabel: isEs ? 'Guía de Pasadías' : 'Day Tours Guide',
     },
@@ -100,11 +130,11 @@ export const ExperienceCatalog: React.FC<ExperienceCatalogProps> = ({
       url: isEs ? '/es/san-blas-sailing' : '/san-blas-sailing',
       eyebrow: isEs ? 'Veleros y Experiencias Privadas' : 'Sailing & Private Charters',
       title: isEs
-        ? 'Catamaranes, Veleros Monocasco y Tours Privados'
-        : 'Catamarans, Monohulls & Private Charters',
+        ? 'Veleros Monocasco y Catamaranes Privados'
+        : 'Private Monohull Sailboats & Catamarans',
       subtitle: isEs
-        ? 'Embarcaciones con capitán o lanchas y vehículos 4x4 exclusivos diseñados a su medida.'
-        : 'Private crewed sailing vessels or exclusive custom 4x4 & motorboat journeys tailored to your group.',
+        ? 'Explora Guna Yala a bordo de veleros monocasco y catamaranes privados, con experiencias de navegación personalizadas según tus fechas de viaje y grupo.'
+        : 'Explore Guna Yala aboard private monohull sailboats and catamarans, with personalized sailing experiences tailored to your travel dates and group.',
       packages: sailingPackages,
       guideLabel: isEs ? 'Guía Náutica' : 'Sailing Guide',
     },
@@ -163,6 +193,11 @@ export const ExperienceCatalog: React.FC<ExperienceCatalogProps> = ({
       onOpenPackage(pkg);
     };
 
+    const isSailingCard =
+      isSailingVesselPackage(pkg) ||
+      pkg.id === 'sailing-adventure' ||
+      pkg.id === 'luxury-catamaran-charter';
+
     return (
       <article
         key={pkg.id}
@@ -176,29 +211,31 @@ export const ExperienceCatalog: React.FC<ExperienceCatalogProps> = ({
           <a
             href={pkgUrl}
             onClick={handleOpen}
-            className="block relative aspect-[16/10] overflow-hidden bg-[#071722]"
+            className={`block relative aspect-[16/10] overflow-hidden ${isSailingCard ? 'bg-[#071722] p-3' : 'bg-[#071722]'}`}
           >
             <img
               src={pkg.image}
               alt={pkg.title[currentLang]}
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+              className={`w-full h-full ${isSailingCard ? 'object-contain' : 'object-cover'} group-hover:scale-105 transition-transform duration-700`}
               loading="lazy"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-transparent pointer-events-none" />
+            {!isSailingCard && <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-transparent pointer-events-none" />}
 
             <div className="absolute top-3.5 left-3.5 bg-[#071722]/85 backdrop-blur-md text-[#E2D2BB] text-[10px] font-mono uppercase tracking-[0.18em] px-3 py-1 rounded-full border border-[#C5A46B]/40">
               {badgeLabel}
             </div>
 
-            <div className="absolute bottom-3.5 left-3.5 right-3.5 flex items-center justify-between gap-2">
-              <span className="bg-[#071722]/90 backdrop-blur-md text-[#F7E8C8] text-xs font-mono font-semibold px-3 py-1.5 rounded-xl border border-[#C5A46B]/40">
-                {pkg.id === 'day-tour-panama-city'
-                  ? dayTourRatesDisplay.headline
-                  : pkg.id === 'day-tour-port'
-                  ? dayTourRatesDisplay.portHeadline
-                  : pkg.priceHeadline[currentLang]}
-              </span>
-            </div>
+            {!isSailingCard && (
+              <div className="absolute bottom-3.5 left-3.5 right-3.5 flex items-center justify-between gap-2">
+                <span className="bg-[#071722]/90 backdrop-blur-md text-[#F7E8C8] text-xs font-mono font-semibold px-3 py-1.5 rounded-xl border border-[#C5A46B]/40">
+                  {pkg.id === 'day-tour-panama-city'
+                    ? dayTourRatesDisplay.headline
+                    : pkg.id === 'day-tour-port'
+                    ? dayTourRatesDisplay.portHeadline
+                    : pkg.priceHeadline[currentLang]}
+                </span>
+              </div>
+            )}
           </a>
 
           <div className="p-5 sm:p-6 space-y-3">
@@ -222,6 +259,14 @@ export const ExperienceCatalog: React.FC<ExperienceCatalogProps> = ({
             <p className="text-xs sm:text-sm text-[#4A5568] font-light leading-relaxed line-clamp-2">
               {pkg.subtitle[currentLang]}
             </p>
+
+            {isSailingCard && (
+              <div className="p-3.5 rounded-2xl bg-[#FAF8F2] border border-[#E2D2BB] space-y-1">
+                <div className="text-sm sm:text-base font-mono font-bold text-[#173D36]">
+                  {pkg.priceHeadline[currentLang]}
+                </div>
+              </div>
+            )}
 
             {pkg.priceSubline && (
               <p className="text-[11px] font-mono text-[#173D36]/85 bg-[#FAF8F2] border border-[#E2D2BB]/70 rounded-xl px-3 py-1.5">
@@ -323,15 +368,16 @@ export const ExperienceCatalog: React.FC<ExperienceCatalogProps> = ({
           className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5"
         >
           {/* 1. SAN BLAS DAY TOURS */}
-          <button
-            type="button"
-            onClick={() => onSelectCategory('day-trips')}
-            aria-pressed={isDayTripsActive}
+          <a
+            href={categoryMeta['day-trips'].url}
+            data-category-card="day-trips"
+            onClick={(e) => handleCategorySelect('day-trips', e)}
+            aria-current={isDayTripsActive ? 'true' : undefined}
             className={`text-left rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-4 transition-all duration-200 cursor-pointer min-h-[148px] bg-gradient-to-br from-[#071722] via-[#0B2924] to-[#0E3B2F] text-[#FAF8F2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A46B] ${
               isDayTripsActive
                 ? 'border-2 border-[#C5A46B] ring-2 ring-[#C5A46B]/55 shadow-2xl'
                 : 'border border-[#C5A46B]/45 hover:border-[#C5A46B] shadow-lg opacity-90 hover:opacity-100'
-            }`}
+            } ${highlightedCategory === 'day-trips' ? 'animate-portal-return-highlight' : ''}`}
           >
             <div className="flex items-start gap-3.5">
               <div className="w-16 h-16 rounded-2xl overflow-hidden border border-[#C5A46B]/40 shrink-0 bg-[#071722]">
@@ -345,7 +391,11 @@ export const ExperienceCatalog: React.FC<ExperienceCatalogProps> = ({
                 <div className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-widest text-[#C8AC75]">
                   <span className="inline-flex items-center gap-1">
                     <Sun className="w-3.5 h-3.5 text-[#55B8B3]" />
-                    <span>{isEs ? '2 Opciones · 1 Día' : '2 Options · 1 Day'}</span>
+                    <span>
+                      {isEs
+                        ? `${dayTourPackages.length} Opciones · 1 Día`
+                        : `${dayTourPackages.length} Options · 1 Day`}
+                    </span>
                   </span>
                   {isDayTripsActive && (
                     <span className="inline-flex items-center gap-1 text-[#F7E8C8] font-bold">
@@ -367,18 +417,19 @@ export const ExperienceCatalog: React.FC<ExperienceCatalogProps> = ({
               <span>{isEs ? 'Ver Pasadías' : 'View Day Tours'}</span>
               <ArrowRight className="w-3.5 h-3.5 text-[#C5A46B]" />
             </div>
-          </button>
+          </a>
 
           {/* 2. OVERNIGHT ISLAND STAYS */}
-          <button
-            type="button"
-            onClick={() => onSelectCategory('overnight-stays')}
-            aria-pressed={isOvernightActive}
+          <a
+            href={categoryMeta['overnight-stays'].url}
+            data-category-card="overnight-stays"
+            onClick={(e) => handleCategorySelect('overnight-stays', e)}
+            aria-current={isOvernightActive ? 'true' : undefined}
             className={`text-left rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-4 transition-all duration-200 cursor-pointer min-h-[148px] bg-white text-[#173D36] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173D36] ${
               isOvernightActive
                 ? 'border-2 border-[#173D36] ring-2 ring-[#C5A46B]/65 shadow-2xl'
                 : 'border border-[#E2D2BB] hover:border-[#C5A46B] shadow-sm'
-            }`}
+            } ${highlightedCategory === 'overnight-stays' ? 'animate-portal-return-highlight' : ''}`}
           >
             <div className="flex items-start gap-3.5">
               <div className="w-16 h-16 rounded-2xl overflow-hidden border border-[#E2D2BB] shrink-0 bg-[#FAF8F2]">
@@ -416,18 +467,19 @@ export const ExperienceCatalog: React.FC<ExperienceCatalogProps> = ({
               <span>{isEs ? 'Ver Estadías' : 'View Overnight Stays'}</span>
               <ArrowRight className="w-3.5 h-3.5 text-[#C5A46B]" />
             </div>
-          </button>
+          </a>
 
           {/* 3. SAILING & PRIVATE CHARTERS */}
-          <button
-            type="button"
-            onClick={() => onSelectCategory('sailing')}
-            aria-pressed={isSailingActive}
+          <a
+            href={categoryMeta.sailing.url}
+            data-category-card="sailing"
+            onClick={(e) => handleCategorySelect('sailing', e)}
+            aria-current={isSailingActive ? 'true' : undefined}
             className={`text-left rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-4 transition-all duration-200 cursor-pointer min-h-[148px] bg-white text-[#173D36] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173D36] ${
               isSailingActive
                 ? 'border-2 border-[#173D36] ring-2 ring-[#C5A46B]/65 shadow-2xl'
                 : 'border border-[#E2D2BB] hover:border-[#C5A46B] shadow-sm'
-            }`}
+            } ${highlightedCategory === 'sailing' ? 'animate-portal-return-highlight' : ''}`}
           >
             <div className="flex items-start gap-3.5">
               <div className="w-16 h-16 rounded-2xl overflow-hidden border border-[#E2D2BB] shrink-0 bg-[#071722]">
@@ -455,8 +507,8 @@ export const ExperienceCatalog: React.FC<ExperienceCatalogProps> = ({
                 </h3>
                 <p className="text-xs text-[#53645E] font-light line-clamp-2">
                   {isEs
-                    ? 'Veleros monocasco, catamaranes privados y recorridos exclusivos.'
-                    : 'Private monohulls, luxury catamarans, and bespoke island charters.'}
+                    ? 'Veleros monocasco y catamaranes privados adaptados a sus fechas de viaje y grupo.'
+                    : 'Private monohull sailboats and catamarans tailored to your travel dates and group.'}
                 </p>
               </div>
             </div>
@@ -465,13 +517,13 @@ export const ExperienceCatalog: React.FC<ExperienceCatalogProps> = ({
               <span>{isEs ? 'Ver Veleros' : 'View Sailing'}</span>
               <ArrowRight className="w-3.5 h-3.5 text-[#C5A46B]" />
             </div>
-          </button>
+          </a>
         </div>
 
         {/* ========================================================
             3. IN-PLACE FILTERED PACKAGE RESULTS (STRICT CATEGORY ISOLATION)
            ======================================================== */}
-        <div id="catalog-results" className="space-y-6 pt-2">
+        <div id="experience-packages-list" className="space-y-6 pt-2">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#E2D2BB] pb-4">
             <div className="space-y-1">
               <div className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-widest text-[#C5A46B] font-semibold">

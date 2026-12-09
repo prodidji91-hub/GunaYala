@@ -495,7 +495,7 @@ export const PackageDetailContent: React.FC<PackageDetailContentProps> = ({
                 <img
                   src={pkg.image}
                   alt={pkg.title[currentLang]}
-                  className="w-full h-full object-cover"
+                  className={`w-full h-full ${pkg.id === 'monohull-charter' || pkg.id === 'catamaran-charter' ? 'object-contain bg-[#071722] p-4' : 'object-cover'}`}
                   loading="eager"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent pointer-events-none" />

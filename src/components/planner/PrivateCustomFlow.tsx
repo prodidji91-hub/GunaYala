@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Language } from '../../types';
+import { CountryCodeSelector } from './CountryCodeSelector';
 import { bookingRequestService } from '../../services/bookingRequestService';
 import { getPanamaTodayDateISO, isValidOvernightCalendarDate } from '../../utils/overnightBooking';
 import {
@@ -398,8 +399,8 @@ export const PrivateCustomFlow: React.FC<PrivateCustomFlowProps> = ({
                   </label>
                   <div className="space-y-2">
                     {[
-                      { id: 'shared-4x4', label: isEs ? 'Transporte compartido 4x4 ida y vuelta (recogida en hotel opcional)' : 'Shared 4x4 round-trip from Panama City (hotel pickup optional)' },
-                      { id: 'private-4x4', label: isEs ? 'Traslado privado en vehículo 4x4 exclusivo ida y vuelta' : 'Private dedicated 4x4 SUV round-trip transfer from Panama City' },
+                      { id: 'shared-4x4', label: isEs ? 'Transporte compartido 4x4 ida y vuelta (recogida en el hotel incluida)' : 'Shared 4x4 round-trip from Panama City (hotel pickup included)' },
+                      { id: 'private-4x4', label: isEs ? 'Traslado privado en vehículo 4x4 exclusivo ida y vuelta (recogida en el hotel incluida)' : 'Private dedicated 4x4 SUV round-trip transfer from Panama City (hotel pickup included)' },
                       { id: 'self-arranged', label: isEs ? 'Organizado por su cuenta / conduciendo su propio 4x4 ida y vuelta al puerto' : 'Self-arranged / driving own 4x4 round-trip to Cartí port' },
                     ].map((opt) => (
                       <button
@@ -425,13 +426,13 @@ export const PrivateCustomFlow: React.FC<PrivateCustomFlowProps> = ({
                     <div className="mt-2.5">
                       <input
                         type="text"
-                        placeholder={isEs ? 'Nombre del hotel o dirección de recogida en Ciudad de Panamá (Opcional)' : 'Hotel name or pickup address in Panama City (Optional)'}
+                        placeholder={isEs ? 'Nombre del hotel o alojamiento en Ciudad de Panamá' : 'Hotel name or accommodation details in Panama City'}
                         value={hotelPickupAddress}
                         onChange={(e) => setHotelPickupAddress(e.target.value)}
                         className="w-full px-3.5 py-2 text-xs rounded-xl border border-[#cbd5e1] bg-white focus:outline-none focus:border-[#0f766e]"
                       />
                       <p className="text-[10px] text-[#64748b] mt-1">
-                        {isEs ? 'Opcional: Indíquelo sólo si ya conoce su ubicación de recogida.' : 'Optional: Provide only if you already know your pickup location.'}
+                        {isEs ? 'Indique los datos de su hotel o alojamiento si ya los conoce. Si todavía no ha reservado su alojamiento, puede proporcionar esta información más adelante.' : 'Please provide your hotel or accommodation details if already known. If you have not booked your accommodation yet, you can provide this information later.'}
                       </p>
                     </div>
                   )}
@@ -760,17 +761,13 @@ export const PrivateCustomFlow: React.FC<PrivateCustomFlowProps> = ({
 
               {/* Explicit Country Code Selection & Phone */}
               <div className="flex gap-2">
-                <select
-                  value={countryCode}
-                  onChange={(e) => setCountryCode(e.target.value)}
-                  className="w-44 px-3 py-2.5 text-xs rounded-xl border border-[#cbd5e1] bg-[#faf8f5] focus:outline-none focus:border-[#0f766e] cursor-pointer"
-                >
-                  {COUNTRY_CODES.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.country}
-                    </option>
-                  ))}
-                </select>
+                <div className="w-44">
+                  <CountryCodeSelector
+                    value={countryCode}
+                    onChange={setCountryCode}
+                    currentLang={currentLang}
+                  />
+                </div>
 
                 <div className="flex-1">
                   <input

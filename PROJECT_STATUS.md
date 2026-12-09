@@ -195,3 +195,33 @@ The existing PagueloFacil payment integration is **business-critical infrastruct
 - Exact Test 161 assertion executed in isolation with actual project utilities: PASS. Additional offline charter release tests: 15/15 PASS, including actual EN/ES email template rendering. TypeScript transpilation syntax checks passed; this is not a full project type check or production build.
 - Full 191-test rerun and production build remain required on the existing dependency-installed local environment. No external payments, emails, database writes, production feature flag changes, or payment source changes were performed. Existing CJS import.meta warnings left unchanged; persistent production flags remain false.
 
+---
+
+## Website Update — Petra's Video Feedback (December 8, 2026)
+- **Island Escapes Navigation**: Updated homepage Island Escapes CTA to take customers directly to the experience selection section (`#experiences`) containing Day Tours, Overnight Stays, and Sailing & Private Charters.
+- **Scroll Positioning**: Ensured smooth scrolling with proper offset (`scroll-mt`) so destination section headings and category controls are clearly visible below the fixed header.
+- **Sailing & Private Charters Navigation**: Fixed category selector and routing for sailing experiences, Day Tours, and Overnight Stays.
+- **Vessel Image Framing & Pricing Banners**: Moved pricing information banners below photographs instead of overlaying them for monohull and catamaran cards, using `object-contain` framing for full vessel visibility (hull, deck, mast).
+- **Category Counts & Descriptions**: Updated Day Tours to include Private Day Tour (3 options) with customized private day tour descriptions, and streamlined Sailing & Private Charters to display Monohull & Catamaran charters (2 options).
+- **Private Day Tour Categorization**: Moved motorboat Private Day Tour (`private-custom`) under Day Tours as the proposed destination while retaining its URL and inquiry flow.
+- **Booking Planner Back Navigation**: Implemented robust navigation-origin restoration across direct package entry, catalog entry, category switches, and modal close actions.
+- **Hotel Pickup Wording**: Removed "(Optional)" from accommodation placeholder ("Hotel name or accommodation details in Panama City" / "Nombre del hotel o alojamiento en Ciudad de Panamá").
+- **Searchable Country Code Selector**: Implemented comprehensive searchable international country calling-code selector with flags, EN/ES names, and dialing codes.
+- **Premium Experience Navigation & Glass-Fragment Transition**: Implemented dynamic viewport positioning for homepage CTAs, entire-card clickability for experience categories, and a cinematic 400ms glass-fragment transition effect (`animate-glass-shutter` / `animate-glass-reveal`) with automatic package section reveal below the fixed header.
+
+---
+
+## Guna Yala — Premium Cinematic Experience Transition (December 8, 2026)
+- **Persistent Global Transition Layer**: Created `ExperiencePageTransition.tsx` mounted at the root of `App.tsx` (`sharedPublicModals`), surviving route changes without unmounting prematurely.
+- **Cinematic Animation Timeline**: Implemented 850–1000ms coordinated transition timeline comprising Stage A (Selection Response glow & scale), Stage B (Cinematic Photographic Expansion from clicked card bounding box), Stage C (Luxury Glass Reveal with 10 translucent polygon fragments separating outward), and Stage D (Destination Hero & Staggered Package Cards Reveal).
+- **Global Event Coordination**: Integrated custom DOM event dispatch (`start-experience-transition`) across homepage experience selector cards in `ExperienceCatalog.tsx`, enabling seamless card-to-page cinematic transitions across all languages.
+- **Robust Verification & Protections**: All navigation routes, booking planner back behavior, payment protections (Section G), 33 automated tests, and Vite production builds with SEO prerendering passed cleanly (`EXIT 0`).
+
+---
+
+## Guna Yala — Premium Experience Portal Architecture (December 8, 2026)
+- **Architectural Shift (Stationary Homepage + Full-Screen Portal)**: Replaced the obsolete `ExperiencePageTransition.tsx` route-unmounting animation with `src/components/ExperienceCategoryPortal.tsx`, a full-screen immersive category portal rendered directly above the mounted, stationary homepage.
+- **Root-Cause Elimination for Return Navigation**: Because the homepage is never unmounted and `window.scrollY` is never modified when opening or closing the portal, clicking **Back to Experiences** (or pressing browser Back / Escape) plays a ~540ms reverse glass-curtain transition and reveals the exact original homepage scroll position with zero `scrollIntoView`, zero hero flash, and zero competing timers. Focus is restored to the originating card via `focus({ preventScroll: true })` with a subtle champagne-gold highlight pulse.
+- **4-Stage Cinematic Glass-Curtain Opening**: Implemented paint-frame-guaranteed opening phases (`response` → `expand` from clicked card `getBoundingClientRect()` → 5-panel irregular translucent emerald/turquoise `glass-cover`/`glass-part` curtain with champagne-gold beveled edges → staggered hero & package `reveal`), respecting `prefers-reduced-motion` and cleaning up all timers on rapid clicks or unmount.
+- **Editorial Split Hero & Responsive Category Bar**: Unified both `ExperienceCategoryPortal.tsx` and direct-URL `LandingExperiencePage.tsx` with a compact 45%/55% split editorial hero (vivid unmasked destination photography blended smoothly on the seam), centered responsive dark-emerald category switcher (`Day Tours` · `Overnight Stays` · `Sailing & Private Charters`) with zero mobile overflow, single-arrow Back to Experiences link, and full `object-contain` vessel framing (`sailing-adventure`, `luxury-catamaran-charter`) with pricing banners below photos.
+- **Origin-Aware Booking Planner & SEO Preservation**: Updated `ExperienceBookingModal.tsx` with synchronous `useLayoutEffect` path alignment (eliminating `ExperienceSelector` flash) and origin-aware Back routing. Preserved all 6 EN/ES category URLs, 26 package URLs, prerendered HTML, canonicals, JSON-LD, sitemap, and all Section G PagueloFacil payment protections untouched.

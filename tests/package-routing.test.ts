@@ -78,14 +78,15 @@ test('All 26 EN/ES package paths resolve cleanly with trailing slash, .html, ind
   assert.strictEqual(seenPaths.size, 26, 'Must produce 26 unique EN/ES package paths');
 });
 
-// 2. Category separation: Day Tours has Panama City ($145 + 7%) and Cartí Port ($69) separately
-test('Day Tours category contains Panama City ($145 + 7%) and Cartí Port ($69) as separate options', () => {
+// 2. Category separation: Day Tours has Panama City, Cartí Port, and Private Day Tour
+test('Day Tours category contains Panama City, Cartí Port, and Private Day Tour', () => {
   const dayTours = getPackagesByParentCategory('day-trips');
-  assert.strictEqual(dayTours.length, 2);
+  assert.strictEqual(dayTours.length, 3);
 
   const pc = dayTours.find((p) => p.id === 'day-tour-panama-city');
   const port = dayTours.find((p) => p.id === 'day-tour-port');
-  assert.ok(pc && port);
+  const priv = dayTours.find((p) => p.id === 'private-custom-experience');
+  assert.ok(pc && port && priv);
 
   assert.strictEqual(pc.enPath, '/san-blas-day-trips/panama-city');
   assert.strictEqual(pc.esPath, '/es/san-blas-day-trips/panama-city');
@@ -100,9 +101,13 @@ test('Day Tours category contains Panama City ($145 + 7%) and Cartí Port ($69) 
   assert.strictEqual(port.plannerDayTourPackageId, 'day-tour-port');
   assert.strictEqual(DAY_TOUR_PACKAGES_CLIENT['day-tour-port'].pricePerPerson, 69);
   assert.strictEqual(DAY_TOUR_PACKAGES_CLIENT['day-tour-port'].taxPercent, 0);
+
+  assert.strictEqual(priv.enPath, '/san-blas-day-trips/private-custom');
+  assert.strictEqual(priv.esPath, '/es/san-blas-day-trips/private-custom');
+  assert.strictEqual(priv.plannerCategory, 'private-custom');
 });
 
-// 3. All 7 islands + Multi-Day + Sailing + Catamaran + Private map correctly to planner preselection
+// 3. All 7 islands + Multi-Day + Sailing + Catamaran map accurately to booking planner preselection IDs
 test('All Overnight and Sailing packages map accurately to booking planner preselection IDs', () => {
   const overnight = getPackagesByParentCategory('overnight-stays');
   assert.strictEqual(overnight.length, 8);
@@ -113,10 +118,9 @@ test('All Overnight and Sailing packages map accurately to booking planner prese
   }
 
   const sailing = getPackagesByParentCategory('sailing');
-  assert.strictEqual(sailing.length, 3);
+  assert.strictEqual(sailing.length, 2);
   assert.strictEqual(getPackageById('sailing-adventure')?.plannerCategory, 'sailing');
   assert.strictEqual(getPackageById('luxury-catamaran-charter')?.plannerCategory, 'catamaran');
-  assert.strictEqual(getPackageById('private-custom-experience')?.plannerCategory, 'private-custom');
 });
 
 // 4. Legacy ?experience= aliases resolve cleanly to canonical package entries

@@ -329,19 +329,19 @@
   </url>
 
   <url>
-    <loc>https://gunayalapanama.com/san-blas-sailing/private-custom</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-sailing/private-custom" />
-    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-sailing/private-custom" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-sailing/private-custom" />
+    <loc>https://gunayalapanama.com/san-blas-day-trips/private-custom</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-day-trips/private-custom" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-day-trips/private-custom" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-day-trips/private-custom" />
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
 
   <url>
-    <loc>https://gunayalapanama.com/es/san-blas-sailing/private-custom</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-sailing/private-custom" />
-    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-sailing/private-custom" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-sailing/private-custom" />
+    <loc>https://gunayalapanama.com/es/san-blas-day-trips/private-custom</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gunayalapanama.com/san-blas-day-trips/private-custom" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gunayalapanama.com/es/san-blas-day-trips/private-custom" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gunayalapanama.com/san-blas-day-trips/private-custom" />
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>

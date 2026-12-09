@@ -11,6 +11,7 @@ import {
   Shield,
   Anchor,
   Sun,
+  Moon,
   Waves,
   ChevronDown,
   ArrowRight,
@@ -29,6 +30,8 @@ import {
   SITE_ORIGIN,
 } from '../../data/packageRoutes';
 import { SharePackageButton } from '../SharePackageButton';
+import { SailingPackageCard } from '../SailingPackageCard';
+import { isSailingVesselPackage } from '../ExperienceCategoryPortal';
 import {
   AuthoritativeTravelConfigState,
   useAuthoritativeTravelConfig,
@@ -91,8 +94,8 @@ export const LandingExperiencePage: React.FC<LandingExperiencePageProps> = ({
         ? 'Pasadías en San Blas'
         : 'San Blas Day Tours',
       tagline: isEs
-        ? 'Dos formas de descubrir el paraíso en un solo día.'
-        : 'Two ways to discover paradise in a single day.',
+        ? 'Descubre islas turquesas, arrecifes de coral y la Piscina Natural en un solo día inolvidable.'
+        : 'Discover turquoise islands, coral reefs, and the Natural Pool in a single unforgettable day.',
       category: 'day-trip' as ExperienceCategory,
       ctaText: isEs ? 'Reservar Pasadía en San Blas' : 'Book San Blas Day Trip',
       breadcrumbs: isEs ? 'Pasadías en San Blas' : 'San Blas Day Tours',
@@ -359,8 +362,8 @@ export const LandingExperiencePage: React.FC<LandingExperiencePageProps> = ({
         ? 'Veleros y Catamaranes en San Blas'
         : 'Sailing & Private Charters',
       tagline: isEs
-        ? 'Veleros monocasco, catamaranes privados y travesías por atolones vírgenes.'
-        : 'Private monohulls, luxury catamarans, and bespoke outer-reef island charters.',
+        ? 'Veleros monocasco y catamaranes privados, con experiencias de navegación personalizadas adaptadas a sus fechas de viaje y grupo.'
+        : 'Private monohull sailboats and catamarans, with personalized sailing experiences tailored to your travel dates and group.',
       category: 'sailing' as ExperienceCategory,
       ctaText: isEs ? 'Solicitar Cotización de Velero' : 'Request Private Sailing Quote',
       breadcrumbs: isEs ? 'Veleros y Catamaranes' : 'Sailing Charters',
@@ -513,6 +516,13 @@ export const LandingExperiencePage: React.FC<LandingExperiencePageProps> = ({
     }
   };
 
+  const handleCategorySwitch = (cat: LandingExperienceType, url: string, e: React.MouseEvent<HTMLElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    if (cat === experienceType) return;
+    navigateToCategoryOrPackageUrl(url);
+  };
+
   const handleOpenCategoryPackage = (e: React.MouseEvent<HTMLAnchorElement>, pkg: PackageRouteEntry, pkgUrl: string) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
       return;
@@ -565,65 +575,180 @@ export const LandingExperiencePage: React.FC<LandingExperiencePageProps> = ({
         onOpenPlanner={handleOpenCategoryBooking}
       />
 
-      {/* 2. Compact Category Editorial Header */}
-      <header className="relative bg-gradient-to-r from-[#071722] via-[#0B2924] to-[#0E3B2F] text-[#FAF8F2] pt-[104px] sm:pt-[118px] pb-7 sm:pb-9 px-4 sm:px-6 lg:px-8 border-b border-[#C5A46B]/40 overflow-hidden">
-        <div className="relative max-w-[1200px] mx-auto space-y-3">
-          {/* Breadcrumb Row + Discreet Category Share */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs font-mono tracking-wider text-[#C8AC75]">
+      {/* 2. Compact Split Editorial Hero Matching Experience Portal */}
+      <header className="relative bg-[#071722] text-[#FAF8F2] pt-[74px] sm:pt-[84px] border-b border-[#C5A46B]/35 overflow-hidden">
+        {/* Top Utility & Responsive Category Switching Strip */}
+        <div className="relative z-20 border-b border-[#C5A46B]/20 bg-[#071722]/90 backdrop-blur-md">
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+            <nav aria-label="Breadcrumb" className="flex items-center justify-between sm:justify-start gap-2 text-xs font-mono tracking-wider text-[#C8AC75]">
               <a
-                href={isEs ? '/?lang=es' : '/'}
+                href={isEs ? '/?lang=es#experiences' : '/#experiences'}
                 onClick={(e) => {
                   e.preventDefault();
                   onBackToHome();
                 }}
-                className="hover:text-white transition-colors cursor-pointer flex items-center gap-1"
+                className="inline-flex items-center gap-1.5 text-[#FAF8F2] hover:text-[#E2D2BB] transition-colors cursor-pointer font-medium"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>{isEs ? 'Inicio' : 'Home'}</span>
+                <ArrowLeft className="w-3.5 h-3.5 text-[#C5A46B] shrink-0" />
+                <span>{isEs ? 'Volver a las experiencias' : 'Back to Experiences'}</span>
               </a>
-              <span className="text-[#C8AC75]/40">/</span>
-              <span className="text-white font-medium">{currentContent.breadcrumbs}</span>
+              <span className="text-[#C8AC75]/40 hidden lg:inline">/</span>
+              <span className="text-[#E2D2BB] font-medium hidden lg:inline">{currentContent.breadcrumbs}</span>
+              <div className="sm:hidden">
+                <SharePackageButton
+                  shareUrl={categoryShareUrl}
+                  packageTitle={currentContent.h1}
+                  currentLang={currentLang}
+                  variant="outline"
+                />
+              </div>
             </nav>
 
-            <SharePackageButton
-              shareUrl={categoryShareUrl}
-              packageTitle={currentContent.h1}
-              currentLang={currentLang}
-              variant="outline"
-            />
-          </div>
+            {/* Centered Responsive Dark-Emerald Category Navigation Bar */}
+            <nav
+              aria-label={isEs ? 'Categorías de experiencias' : 'Experience categories'}
+              className="grid grid-cols-3 sm:inline-flex items-center gap-1 bg-[#0B2924]/90 p-1 rounded-2xl border border-[#C5A46B]/30 text-[10px] sm:text-[11px] font-mono uppercase tracking-wider w-full sm:w-auto"
+            >
+              <a
+                href={isEs ? '/es/san-blas-day-trips' : '/san-blas-day-trips'}
+                onClick={(e) => handleCategorySwitch('day-trips', isEs ? '/es/san-blas-day-trips' : '/san-blas-day-trips', e)}
+                aria-current={experienceType === 'day-trips' ? 'page' : undefined}
+                className={`min-h-[34px] px-2 sm:px-3.5 py-1.5 rounded-xl transition-all flex items-center justify-center gap-1.5 text-center leading-tight ${
+                  experienceType === 'day-trips'
+                    ? 'bg-[#C5A46B] text-[#071722] font-bold shadow-xs'
+                    : 'text-[#FAF8F2]/85 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                <Sun className="w-3 h-3 shrink-0 hidden sm:inline" />
+                <span className="truncate">{isEs ? 'Pasadías' : 'Day Tours'}</span>
+              </a>
+              <a
+                href={isEs ? '/es/san-blas-overnight-stays' : '/san-blas-overnight-stays'}
+                onClick={(e) => handleCategorySwitch('overnight-stays', isEs ? '/es/san-blas-overnight-stays' : '/san-blas-overnight-stays', e)}
+                aria-current={experienceType === 'overnight-stays' ? 'page' : undefined}
+                className={`min-h-[34px] px-2 sm:px-3.5 py-1.5 rounded-xl transition-all flex items-center justify-center gap-1.5 text-center leading-tight ${
+                  experienceType === 'overnight-stays'
+                    ? 'bg-[#C5A46B] text-[#071722] font-bold shadow-xs'
+                    : 'text-[#FAF8F2]/85 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                <Moon className="w-3 h-3 shrink-0 hidden sm:inline" />
+                <span className="truncate">{isEs ? 'Estadías' : 'Overnight Stays'}</span>
+              </a>
+              <a
+                href={isEs ? '/es/san-blas-sailing' : '/san-blas-sailing'}
+                onClick={(e) => handleCategorySwitch('sailing', isEs ? '/es/san-blas-sailing' : '/san-blas-sailing', e)}
+                aria-current={experienceType === 'sailing' ? 'page' : undefined}
+                className={`min-h-[34px] px-2 sm:px-3.5 py-1.5 rounded-xl transition-all flex items-center justify-center gap-1.5 text-center leading-tight ${
+                  experienceType === 'sailing'
+                    ? 'bg-[#C5A46B] text-[#071722] font-bold shadow-xs'
+                    : 'text-[#FAF8F2]/85 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                <Anchor className="w-3 h-3 shrink-0 hidden sm:inline" />
+                <span className="truncate">{isEs ? 'Veleros' : 'Sailing & Charters'}</span>
+              </a>
+            </nav>
 
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pt-1">
-            <div className="space-y-1.5 max-w-3xl">
-              <h1 className="text-3xl sm:text-4xl md:text-5xl font-serif font-normal text-white tracking-tight leading-tight">
+            <div className="hidden sm:block shrink-0">
+              <SharePackageButton
+                shareUrl={categoryShareUrl}
+                packageTitle={currentContent.h1}
+                currentLang={currentLang}
+                variant="outline"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Split Editorial Hero: Left 45% Typography / Right 55% Vivid Authentic Photography */}
+        <div className="relative w-full grid grid-cols-1 lg:grid-cols-[45%_55%] items-stretch">
+          <div className="relative z-10 px-4 sm:px-6 lg:pl-[max(2rem,calc((100vw-75rem)/2+2rem))] lg:pr-8 py-8 lg:py-9 flex flex-col justify-center bg-gradient-to-br from-[#071722] via-[#0B2924] to-[#0E362E] lg:min-h-[324px]">
+            <div className="space-y-3 max-w-xl">
+              <div className="inline-flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.22em] text-[#E2D2BB]">
+                <span className="w-6 h-px bg-[#C5A46B]" />
+                <span>
+                  {experienceType === 'day-trips'
+                    ? isEs
+                      ? 'Excursiones de 1 Día · Guna Yala'
+                      : 'Full-Day Expeditions · Guna Yala'
+                    : experienceType === 'overnight-stays'
+                    ? isEs
+                      ? 'Islas Anfitrionas · Cabañas Frente al Mar'
+                      : 'Private Island Sanctuaries · 7 Host Islands'
+                    : isEs
+                    ? 'Navegación Privada · Chárteres a Vela'
+                    : 'Private Sailing · Outer Atoll Charters'}
+                </span>
+              </div>
+
+              <h1 className="text-3xl sm:text-4xl lg:text-[2.45rem] font-serif font-normal text-white tracking-tight leading-[1.12]">
                 {currentContent.h1}
               </h1>
-              <p className="text-sm sm:text-base md:text-lg text-[#E2D2BB] font-serif italic leading-relaxed">
+
+              <p className="text-sm sm:text-base text-[#E2D2BB]/95 font-light leading-relaxed">
                 {currentContent.tagline}
               </p>
-            </div>
 
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveGuideTab('itinerary');
-                  const el = document.getElementById('itinerary');
-                  el?.scrollIntoView({ behavior: 'smooth' });
-                }}
-                className="px-4 py-2.5 bg-white/10 text-[#FAF8F2] hover:text-white text-xs font-mono uppercase tracking-wider rounded-xl hover:bg-white/15 transition-colors border border-white/20 inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <span>{isEs ? 'Ver Itinerario' : 'Itinerary & Logistics'}</span>
-                <ChevronDown className="w-3.5 h-3.5" />
-              </button>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/8 border border-[#C5A46B]/35 text-[11px] font-mono text-[#F7E8C8]">
+                  <Sparkles className="w-3.5 h-3.5 text-[#C5A46B]" />
+                  <span>
+                    {categoryPackages.length}{' '}
+                    {isEs
+                      ? categoryPackages.length === 1
+                        ? 'Opción Disponible'
+                        : 'Opciones Disponibles'
+                      : categoryPackages.length === 1
+                      ? 'Curated Option'
+                      : 'Curated Options'}
+                  </span>
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveGuideTab('itinerary');
+                    const el = document.getElementById('itinerary');
+                    el?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                  className="px-3.5 py-1.5 bg-white/10 text-[#FAF8F2] hover:text-white text-[11px] font-mono uppercase tracking-wider rounded-xl hover:bg-white/20 transition-colors border border-white/25 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>{isEs ? 'Ver Itinerario' : 'Itinerary & Logistics'}</span>
+                  <ChevronDown className="w-3.5 h-3.5 text-[#C5A46B]" />
+                </button>
+              </div>
             </div>
+          </div>
+
+          {/* Right 55% Vivid Unmasked Destination Photo — Full Bleed & Absolute-Fitted */}
+          <div className="relative w-full h-[220px] sm:h-[260px] lg:h-auto lg:min-h-[324px] overflow-hidden bg-[#071722]">
+            <img
+              src={
+                experienceType === 'day-trips'
+                  ? '/pictures/perrochico.jpg'
+                  : experienceType === 'overnight-stays'
+                  ? '/pictures/multidaytravel.jpg'
+                  : '/pictures/catamaran.jpg'
+              }
+              alt={currentContent.h1}
+              className={`absolute inset-0 w-full h-full object-cover ${
+                experienceType === 'day-trips'
+                  ? 'object-[52%_48%]'
+                  : experienceType === 'overnight-stays'
+                  ? 'object-[62%_66%]'
+                  : 'object-[52%_68%]'
+              }`}
+            />
+            {/* Smooth Emerald Seam Gradient on Desktop Left Edge + Gentle Top Vignette on Mobile */}
+            <div className="hidden lg:block absolute inset-y-0 left-0 w-32 bg-gradient-to-r from-[#0E362E] via-[#0E362E]/60 to-transparent pointer-events-none" />
+            <div className="lg:hidden absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-[#0E362E] to-transparent pointer-events-none" />
           </div>
         </div>
       </header>
 
       {/* 3. Immediate Category Package Grid & Experience Details */}
-      <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-11 pb-16 sm:pb-24 space-y-16 w-full">
+      <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-7 pb-16 sm:pb-24 space-y-16 w-full animate-portal-hero">
         {/* Direct Individual Packages Showcase Immediately Below Header */}
         {categoryPackages.length > 0 && (
           <section id="packages" className="space-y-6 scroll-mt-24 sm:scroll-mt-28">
@@ -687,6 +812,26 @@ export const LandingExperiencePage: React.FC<LandingExperiencePageProps> = ({
                     ? 'Salida: Puerto Cartí / Ciudad de Panamá'
                     : 'Departure: Cartí Port / Panama City';
 
+                const isSailingVessel = isSailingVesselPackage(pkg);
+
+                if (isSailingVessel) {
+                  return (
+                    <SailingPackageCard
+                      key={pkg.id}
+                      pkg={pkg}
+                      currentLang={currentLang}
+                      onOpenPackage={(selectedPkg) => {
+                        if (onOpenPackage) {
+                          onOpenPackage(selectedPkg);
+                        } else {
+                          navigateToCategoryOrPackageUrl(getPackageUrl(selectedPkg, currentLang));
+                        }
+                      }}
+                      onOpenBooking={onOpenBooking}
+                    />
+                  );
+                }
+
                 return (
                   <article
                     key={pkg.id}
@@ -696,24 +841,42 @@ export const LandingExperiencePage: React.FC<LandingExperiencePageProps> = ({
                       <a
                         href={pkgUrl}
                         onClick={(e) => handleOpenCategoryPackage(e, pkg, pkgUrl)}
-                        className="block relative aspect-[16/10] bg-[#071722] overflow-hidden"
+                        className={`block relative aspect-[16/10] bg-[#071722] overflow-hidden ${
+                          isSailingVessel ? 'p-2.5 sm:p-3 flex items-center justify-center' : ''
+                        }`}
                       >
                         <img
                           src={pkg.image}
                           alt={pkg.title[currentLang]}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          className={`w-full h-full ${
+                            isSailingVessel
+                              ? 'object-contain group-hover:scale-[1.03]'
+                              : 'object-cover group-hover:scale-105'
+                          } transition-transform duration-500`}
                           loading="eager"
                         />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent pointer-events-none" />
-                        <div className="absolute bottom-3 left-3 bg-[#071722]/90 backdrop-blur-md text-[#F7E8C8] text-xs font-mono font-semibold px-3 py-1 rounded-xl border border-[#C5A46B]/40">
-                          {pkg.duration[currentLang]}
-                        </div>
+                        {!isSailingVessel && (
+                          <>
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent pointer-events-none" />
+                            <div className="absolute bottom-3 left-3 bg-[#071722]/90 backdrop-blur-md text-[#F7E8C8] text-xs font-mono font-semibold px-3 py-1 rounded-xl border border-[#C5A46B]/40">
+                              {pkg.duration[currentLang]}
+                            </div>
+                          </>
+                        )}
                       </a>
 
                       <div className="p-5 sm:p-6 space-y-3.5">
-                        <div className="flex items-center gap-1.5 text-[11px] font-mono text-[#173D36]/80 font-medium">
-                          <MapPin className="w-3.5 h-3.5 text-[#C5A46B] shrink-0" />
-                          <span>{departureLocation}</span>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#173D36]/80 font-medium">
+                          <span className="inline-flex items-center gap-1.5">
+                            <MapPin className="w-3.5 h-3.5 text-[#C5A46B] shrink-0" />
+                            <span>{departureLocation}</span>
+                          </span>
+                          {isSailingVessel && (
+                            <span className="inline-flex items-center gap-1 text-[#53645E]">
+                              <Clock className="w-3.5 h-3.5 text-[#55B8B3] shrink-0" />
+                              <span>{pkg.duration[currentLang]}</span>
+                            </span>
+                          )}
                         </div>
 
                         <h3 className="text-xl sm:text-2xl font-serif font-bold text-[#173D36] leading-snug">

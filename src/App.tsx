@@ -23,6 +23,10 @@ import { LandingExperiencePage } from './components/landing/LandingExperiencePag
 import { PackageDetailPage } from './components/landing/PackageDetailPage';
 import { PackageDetailModal } from './components/landing/PackageDetailModal';
 import {
+  ExperienceCategoryPortal,
+  PortalOriginRect,
+} from './components/ExperienceCategoryPortal';
+import {
   updateSeoMetadata,
   applySeoConfig,
   SeoRoute,
@@ -63,12 +67,15 @@ const isAuthCallbackUrl = (): boolean => {
 };
 
 import { normalizePath, getLandingRouteInfo, LandingExperienceType } from './utils/landingRoutes';
+import { getCategoryRoutePath } from './utils/publicNavigation';
 export { normalizePath, getLandingRouteInfo };
 
 const NAV_SESSION_STORAGE_KEY = 'gypt_nav_context_v1';
 
 interface AppHistoryState {
   activeCategory?: LandingExperienceType;
+  categoryPortal?: LandingExperienceType;
+  categoryPortalOriginPath?: string;
   packageOverlayId?: string;
   packageOverlayOriginPath?: string;
   packageOverlayCategory?: LandingExperienceType;
@@ -78,6 +85,13 @@ interface AppHistoryState {
   plannerCategory?: ExperienceCategory;
   plannerDayTourPackageId?: 'day-tour-panama-city' | 'day-tour-port';
   plannerOvernightIslandId?: string;
+}
+
+interface CategoryPortalState {
+  category: LandingExperienceType;
+  originRect: PortalOriginRect | null;
+  originPath: string;
+  openSignal: number;
 }
 
 interface PackageOverlayState {
@@ -159,6 +173,17 @@ export default function App() {
   const [activeCatalogCategory, setActiveCatalogCategory] = useState<LandingExperienceType>(
     readInitialCatalogCategory
   );
+  const [categoryPortal, setCategoryPortal] = useState<CategoryPortalState | null>(null);
+  const categoryPortalRef = useRef<CategoryPortalState | null>(null);
+  categoryPortalRef.current = categoryPortal;
+  const portalOpenSignalRef = useRef<number>(0);
+  const portalOriginCardRef = useRef<HTMLElement | null>(null);
+  const lastClosedPortalCategoryRef = useRef<LandingExperienceType | null>(null);
+  const portalCloseInitiatedRef = useRef<boolean>(false);
+  const [recentlyReturnedCategory, setRecentlyReturnedCategory] = useState<LandingExperienceType | null>(null);
+  const returnHighlightTimerRef = useRef<number | null>(null);
+  const skipNextHashScrollRef = useRef<boolean>(false);
+
   const [packageOverlay, setPackageOverlay] = useState<PackageOverlayState | null>(null);
   const packageOverlayRef = useRef<PackageOverlayState | null>(null);
   packageOverlayRef.current = packageOverlay;
@@ -168,6 +193,14 @@ export default function App() {
   const [selectedExperienceForModal, setSelectedExperienceForModal] = useState<Experience | null>(null);
   const [isTermsModalOpen, setIsTermsModalOpen] = useState<boolean>(false);
   const [termsModalTab, setTermsModalTab] = useState<'overnight' | 'day-trip'>('day-trip');
+
+  useEffect(() => {
+    return () => {
+      if (returnHighlightTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(returnHighlightTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const handleOpenTerms = (e: Event) => {
@@ -192,19 +225,35 @@ export default function App() {
   const [plannerPreSelectedDayTourPackageId, setPlannerPreSelectedDayTourPackageId] = useState<'day-tour-panama-city' | 'day-tour-port' | undefined>(undefined);
   const [plannerPreSelectedOvernightIslandId, setPlannerPreSelectedOvernightIslandId] = useState<string | undefined>(undefined);
 
-  // Centralized Body Scroll Lock across overlapping modals
+  // Centralized Background Scroll Lock across html + body (eliminates double scrollbar while preserving exact scrollY)
   const isAnyOverlayOpen = Boolean(
-    packageOverlay ||
+    categoryPortal ||
+      packageOverlay ||
       isPlannerModalOpen ||
       selectedExperienceForModal ||
       isTermsModalOpen
   );
 
   useEffect(() => {
-    if (typeof document === 'undefined') return;
-    document.body.style.overflow = isAnyOverlayOpen ? 'hidden' : '';
-    return () => {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+
+    if (isAnyOverlayOpen) {
+      const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+      document.documentElement.style.overflow = 'hidden';
+      document.body.style.overflow = 'hidden';
+      if (scrollbarWidth > 0) {
+        document.body.style.paddingRight = `${scrollbarWidth}px`;
+      }
+    } else {
+      document.documentElement.style.overflow = '';
       document.body.style.overflow = '';
+      document.body.style.paddingRight = '';
+    }
+
+    return () => {
+      document.documentElement.style.overflow = '';
+      document.body.style.overflow = '';
+      document.body.style.paddingRight = '';
     };
   }, [isAnyOverlayOpen]);
 
@@ -259,6 +308,9 @@ export default function App() {
     if (prevOverlay) {
       setPackageOverlay(null);
     }
+    if (categoryPortalRef.current) {
+      setCategoryPortal(null);
+    }
     window.history.pushState(
       { activeCategory: activeCatalogCategory },
       '',
@@ -270,20 +322,147 @@ export default function App() {
     }
   }, [activeCatalogCategory]);
 
-  const handleSelectCatalogCategory = useCallback((nextCategory: LandingExperienceType) => {
-    setActiveCatalogCategory(nextCategory);
-    persistNavCategory(nextCategory);
-    if (typeof window !== 'undefined') {
-      const currentUrl =
-        window.location.pathname + window.location.search + window.location.hash;
-      const existing = (window.history.state || {}) as AppHistoryState;
-      if (existing.activeCategory !== nextCategory) {
-        window.history.pushState(
-          { ...existing, activeCategory: nextCategory },
+  // Opens the full-screen Experience Portal ABOVE the stationary mounted homepage (zero unmounting, zero scroll)
+  const handleSelectCatalogCategory = useCallback(
+    (
+      nextCategory: LandingExperienceType,
+      originRect?: PortalOriginRect,
+      triggerElement?: HTMLElement | null
+    ) => {
+      setActiveCatalogCategory(nextCategory);
+      persistNavCategory(nextCategory);
+
+      if (typeof document !== 'undefined') {
+        portalOriginCardRef.current =
+          triggerElement ||
+          (document.querySelector(`[data-category-card="${nextCategory}"]`) as HTMLElement | null);
+      }
+
+      const existingPortal = categoryPortalRef.current;
+      const originPath =
+        existingPortal?.originPath ||
+        (typeof window !== 'undefined'
+          ? window.location.pathname + window.location.search + window.location.hash
+          : currentLang === 'es'
+          ? '/?lang=es'
+          : '/');
+      const targetUrl = getCategoryRoutePath(nextCategory, currentLang);
+
+      if (typeof window !== 'undefined') {
+        const nextHistoryState: AppHistoryState = {
+          activeCategory: nextCategory,
+          categoryPortal: nextCategory,
+          categoryPortalOriginPath: originPath,
+        };
+        if (existingPortal) {
+          window.history.replaceState(nextHistoryState, '', targetUrl);
+        } else {
+          window.history.pushState(nextHistoryState, '', targetUrl);
+        }
+      }
+
+      portalOpenSignalRef.current += 1;
+      lastClosedPortalCategoryRef.current = nextCategory;
+      setCategoryPortal({
+        category: nextCategory,
+        originRect: originRect ?? null,
+        originPath,
+        openSignal: portalOpenSignalRef.current,
+      });
+    },
+    [currentLang]
+  );
+
+  // Switches categories smoothly inside the already-open Experience Portal
+  const handleSwitchPortalCategory = useCallback(
+    (nextCategory: LandingExperienceType) => {
+      const currentPortal = categoryPortalRef.current;
+      if (!currentPortal || currentPortal.category === nextCategory) return;
+
+      setActiveCatalogCategory(nextCategory);
+      persistNavCategory(nextCategory);
+      lastClosedPortalCategoryRef.current = nextCategory;
+
+      if (typeof document !== 'undefined') {
+        const matchedCard = document.querySelector(
+          `[data-category-card="${nextCategory}"]`
+        ) as HTMLElement | null;
+        if (matchedCard) {
+          portalOriginCardRef.current = matchedCard;
+        }
+      }
+
+      if (typeof window !== 'undefined') {
+        const existing = (window.history.state || {}) as AppHistoryState;
+        const targetUrl = getCategoryRoutePath(nextCategory, currentLang);
+        window.history.replaceState(
+          {
+            ...existing,
+            activeCategory: nextCategory,
+            categoryPortal: nextCategory,
+            categoryPortalOriginPath: currentPortal.originPath,
+          },
           '',
-          currentUrl
+          targetUrl
         );
       }
+
+      setCategoryPortal((prev) =>
+        prev
+          ? {
+              ...prev,
+              category: nextCategory,
+            }
+          : null
+      );
+    },
+    [currentLang]
+  );
+
+  // Requests closing the Experience Portal back to the stationary homepage (zero scrollIntoView / scrollTo)
+  const handleRequestClosePortal = useCallback(() => {
+    const activePortal = categoryPortalRef.current;
+    if (!activePortal) return;
+
+    lastClosedPortalCategoryRef.current = activePortal.category;
+    setCategoryPortal(null);
+
+    if (typeof window !== 'undefined') {
+      const histState = (window.history.state || {}) as AppHistoryState;
+      if (histState.categoryPortal) {
+        portalCloseInitiatedRef.current = true;
+        window.history.back();
+        return;
+      }
+      window.history.replaceState(
+        { activeCategory: activePortal.category },
+        '',
+        activePortal.originPath || (currentLang === 'es' ? '/?lang=es' : '/')
+      );
+    }
+  }, [currentLang]);
+
+  // Restores keyboard focus cleanly without scrolling and triggers subtle originating card highlight
+  const handlePortalCloseComplete = useCallback(() => {
+    const returnCard = portalOriginCardRef.current;
+    if (returnCard && returnCard.isConnected) {
+      try {
+        returnCard.focus({ preventScroll: true });
+      } catch {
+        // Ignore focus errors in restricted contexts
+      }
+    }
+
+    const returnedCat = lastClosedPortalCategoryRef.current;
+    if (returnedCat && typeof window !== 'undefined') {
+      if (returnHighlightTimerRef.current !== null) {
+        window.clearTimeout(returnHighlightTimerRef.current);
+      }
+      setRecentlyReturnedCategory(returnedCat);
+      returnHighlightTimerRef.current = window.setTimeout(() => {
+        setRecentlyReturnedCategory(null);
+        returnHighlightTimerRef.current = null;
+      }, 750);
     }
   }, []);
 
@@ -291,18 +470,21 @@ export default function App() {
     (pkg: PackageRouteEntry) => {
       if (typeof window === 'undefined') return;
       const currentOverlay = packageOverlayRef.current;
+      const activePortal = categoryPortalRef.current;
       const savedScrollY = currentOverlay ? currentOverlay.savedScrollY : window.scrollY;
       const originPath = currentOverlay
         ? currentOverlay.originPath
         : window.location.pathname + window.location.search + window.location.hash;
       const originCategory = currentOverlay
         ? currentOverlay.originCategory
-        : landingRoute || activeCatalogCategory;
+        : activePortal?.category || landingRoute || activeCatalogCategory;
       const nextDepth = currentOverlay ? currentOverlay.depth + 1 : 1;
 
       const targetUrl = getPackageUrl(pkg, currentLang);
       const nextState: AppHistoryState = {
-        activeCategory: activeCatalogCategory,
+        activeCategory: activePortal?.category || activeCatalogCategory,
+        categoryPortal: activePortal?.category,
+        categoryPortalOriginPath: activePortal?.originPath,
         packageOverlayId: pkg.id,
         packageOverlayOriginPath: originPath,
         packageOverlayCategory: originCategory,
@@ -346,22 +528,29 @@ export default function App() {
       const histState = (window.history.state || {}) as AppHistoryState;
       const depth = histState.packageOverlayDepth || activeOverlay.depth || 1;
       const targetScrollY = histState.packageOverlayScrollY ?? activeOverlay.savedScrollY;
-      pendingScrollRestoreRef.current = targetScrollY;
+      pendingScrollRestoreRef.current = categoryPortalRef.current ? null : targetScrollY;
 
       if (window.history.length > depth) {
         window.history.go(-depth);
         return;
       }
 
+      const activePortal = categoryPortalRef.current;
       window.history.replaceState(
-        { activeCategory: activeOverlay.originCategory || activeCatalogCategory },
+        {
+          activeCategory: activeOverlay.originCategory || activeCatalogCategory,
+          categoryPortal: activePortal?.category,
+          categoryPortalOriginPath: activePortal?.originPath,
+        },
         '',
         activeOverlay.originPath || (currentLang === 'es' ? '/?lang=es' : '/')
       );
       setPackageOverlay(null);
-      window.requestAnimationFrame(() => {
-        window.scrollTo({ top: targetScrollY, behavior: 'auto' });
-      });
+      if (!activePortal) {
+        window.requestAnimationFrame(() => {
+          window.scrollTo({ top: targetScrollY, behavior: 'auto' });
+        });
+      }
       return;
     }
 
@@ -371,15 +560,20 @@ export default function App() {
   const handleLanguageChange = (newLang: Language) => {
     setCurrentLang(newLang);
     if (typeof window !== 'undefined') {
+      const activePortal = categoryPortalRef.current;
       const activeOverlay = packageOverlayRef.current;
       if (activeOverlay) {
         const localizedOrigin = localizeOriginPath(activeOverlay.originPath, newLang);
+        const localizedPortalOrigin = activePortal
+          ? localizeOriginPath(activePortal.originPath, newLang)
+          : undefined;
         const targetPkgUrl = getPackageUrl(activeOverlay.pkg, newLang);
         const existing = (window.history.state || {}) as AppHistoryState;
         window.history.replaceState(
           {
             ...existing,
             packageOverlayOriginPath: localizedOrigin,
+            categoryPortalOriginPath: localizedPortalOrigin ?? existing.categoryPortalOriginPath,
           },
           '',
           targetPkgUrl
@@ -387,6 +581,33 @@ export default function App() {
         setPackageOverlay({
           ...activeOverlay,
           originPath: localizedOrigin,
+        });
+        if (activePortal && localizedPortalOrigin) {
+          setCategoryPortal({
+            ...activePortal,
+            originPath: localizedPortalOrigin,
+          });
+        }
+        return;
+      }
+
+      if (activePortal) {
+        const localizedPortalOrigin = localizeOriginPath(activePortal.originPath, newLang);
+        const targetCategoryUrl = getCategoryRoutePath(activePortal.category, newLang);
+        const existing = (window.history.state || {}) as AppHistoryState;
+        window.history.replaceState(
+          {
+            ...existing,
+            activeCategory: activePortal.category,
+            categoryPortal: activePortal.category,
+            categoryPortalOriginPath: localizedPortalOrigin,
+          },
+          '',
+          targetCategoryUrl
+        );
+        setCategoryPortal({
+          ...activePortal,
+          originPath: localizedPortalOrigin,
         });
         return;
       }
@@ -423,7 +644,7 @@ export default function App() {
     }
   };
 
-  // Dynamically update document SEO metadata when language, route, or package overlay changes
+  // Dynamically update document SEO metadata when language, route, portal, or package overlay changes
   useEffect(() => {
     const activeSeoPkg = packageRoute?.pkg || packageOverlay?.pkg;
     if (activeSeoPkg) {
@@ -435,7 +656,14 @@ export default function App() {
     }
 
     let route: SeoRoute = 'home';
-    if (typeof window !== 'undefined') {
+    const activeCategory = categoryPortal?.category;
+    if (activeCategory === 'day-trips') {
+      route = 'landing-day-trips';
+    } else if (activeCategory === 'overnight-stays') {
+      route = 'landing-overnight-stays';
+    } else if (activeCategory === 'sailing') {
+      route = 'landing-sailing';
+    } else if (typeof window !== 'undefined') {
       const path = window.location.pathname;
       const landingInfo = getLandingRouteInfo(path);
       if (landingInfo.type === 'day-trips') {
@@ -453,7 +681,7 @@ export default function App() {
       }
     }
     updateSeoMetadata(route, currentLang);
-  }, [currentLang, isTermsRoute, landingRoute, packageRoute, packageOverlay]);
+  }, [currentLang, isTermsRoute, landingRoute, categoryPortal, packageRoute, packageOverlay]);
 
   // Handle opening/closing Experience Detail Modal safely
   const handleSetExperienceModal = (exp: Experience | null) => {
@@ -466,6 +694,10 @@ export default function App() {
       isInitialMountRef.current = false;
 
       const prevOverlay = packageOverlayRef.current;
+      const prevPortal = categoryPortalRef.current;
+      const wasCloseInitiated = portalCloseInitiatedRef.current;
+      portalCloseInitiatedRef.current = false;
+
       const pathname = window.location.pathname;
       const atAdmin = pathname.startsWith('/admin') || isAuthCallbackUrl();
       const atPreview = pathname.startsWith('/island-design-preview');
@@ -505,6 +737,7 @@ export default function App() {
           setIsCheckoutCompleteRoute(false);
           setIsBusinessSuiteRoute(false);
           setLandingRoute(null);
+          setCategoryPortal(null);
           setPackageOverlay(null);
           setPackageRoute({ pkg: matchedPkg, lang: targetLang });
           setCurrentLang(targetLang);
@@ -523,16 +756,24 @@ export default function App() {
         persistNavCategory(histState.activeCategory);
       }
 
-      // On active SPA Back/Forward transitions, restore URL-aware PackageDetailModal overlay
-      // On initial page load or hard refresh, always render the standalone PackageDetailPage
-      const overlayPkg =
+      const canUseSpaOverlays =
         !wasInitialMount &&
-        histState.packageOverlayId &&
         !atAdmin &&
         !atPreview &&
         !atTerms &&
         !atCheckoutComplete &&
-        !atBusinessSuite
+        !atBusinessSuite;
+
+      // On active SPA Back/Forward transitions, restore Experience Category Portal over stationary homepage
+      const portalCategoryFromHistory =
+        canUseSpaOverlays && isValidLandingCategory(histState.categoryPortal)
+          ? histState.categoryPortal
+          : null;
+
+      // On active SPA Back/Forward transitions, restore URL-aware PackageDetailModal overlay
+      // On initial page load or hard refresh, always render the standalone PackageDetailPage
+      const overlayPkg =
+        canUseSpaOverlays && histState.packageOverlayId
           ? getPackageById(histState.packageOverlayId) || resolvedPackage?.pkg || null
           : null;
 
@@ -542,9 +783,31 @@ export default function App() {
       setIsCheckoutCompleteRoute(atCheckoutComplete);
       setIsBusinessSuiteRoute(atBusinessSuite);
 
+      if (portalCategoryFromHistory) {
+        const portalOriginPath =
+          histState.categoryPortalOriginPath || (langParam === 'es' ? '/?lang=es' : '/');
+        if (!prevPortal) {
+          portalOpenSignalRef.current += 1;
+        }
+        lastClosedPortalCategoryRef.current = portalCategoryFromHistory;
+        setCategoryPortal({
+          category: portalCategoryFromHistory,
+          originRect: prevPortal?.originRect ?? null,
+          originPath: portalOriginPath,
+          openSignal: portalOpenSignalRef.current,
+        });
+      } else {
+        if (prevPortal) {
+          lastClosedPortalCategoryRef.current = prevPortal.category;
+        }
+        setCategoryPortal(null);
+      }
+
       if (overlayPkg) {
         const originPath = histState.packageOverlayOriginPath || '/';
-        const originLanding = getLandingRouteInfo(originPath.split(/[?#]/)[0]).type;
+        const originLanding = portalCategoryFromHistory
+          ? null
+          : getLandingRouteInfo(originPath.split(/[?#]/)[0]).type;
         setLandingRoute(originLanding);
         setPackageRoute(null);
         setPackageOverlay({
@@ -557,10 +820,22 @@ export default function App() {
       } else {
         setPackageOverlay(null);
         setPackageRoute(resolvedPackage);
-        setLandingRoute(resolvedPackage ? null : landingInfo.type);
+        // When Category Portal is active, keep landingRoute null so Homepage stays mounted underneath
+        setLandingRoute(resolvedPackage || portalCategoryFromHistory ? null : landingInfo.type);
 
-        // If returning from an overlay back to underlying catalog/category view, restore exact scroll position
-        if (prevOverlay && !resolvedPackage && !atAdmin && !atPreview && !atTerms && !atCheckoutComplete && !atBusinessSuite) {
+        // If returning from a non-portal package overlay, restore exact scroll position; never scroll when portal stays active or closes
+        if (
+          prevOverlay &&
+          !portalCategoryFromHistory &&
+          !prevPortal &&
+          !wasCloseInitiated &&
+          !resolvedPackage &&
+          !atAdmin &&
+          !atPreview &&
+          !atTerms &&
+          !atCheckoutComplete &&
+          !atBusinessSuite
+        ) {
           const restoreY =
             pendingScrollRestoreRef.current ?? prevOverlay.savedScrollY ?? 0;
           pendingScrollRestoreRef.current = null;
@@ -623,7 +898,7 @@ export default function App() {
     return () => window.removeEventListener('popstate', handleLocationChange);
   }, []);
 
-  // Scroll cleanly to #hash targets when returning to homepage from subpages
+  // Scroll cleanly to #hash targets ONLY on initial mount or returning from standalone subpages (never on overlay/portal close)
   useEffect(() => {
     if (
       typeof window === 'undefined' ||
@@ -634,8 +909,14 @@ export default function App() {
       isBusinessSuiteRoute ||
       landingRoute ||
       packageRoute ||
-      packageOverlay
+      categoryPortalRef.current ||
+      packageOverlayRef.current
     ) {
+      return;
+    }
+
+    if (skipNextHashScrollRef.current) {
+      skipNextHashScrollRef.current = false;
       return;
     }
 
@@ -657,7 +938,6 @@ export default function App() {
     isBusinessSuiteRoute,
     landingRoute,
     packageRoute,
-    packageOverlay,
   ]);
 
   // Listen for Supabase PASSWORD_RECOVERY events
@@ -680,7 +960,8 @@ export default function App() {
 
   const handleNavigateToPublic = useCallback(() => {
     if (typeof window !== 'undefined') {
-      const url = currentLang === 'es' ? '/?lang=es' : '/';
+      const url = currentLang === 'es' ? '/?lang=es#experiences' : '/#experiences';
+      skipNextHashScrollRef.current = true;
       window.history.pushState({ activeCategory: activeCatalogCategory }, '', url);
       setIsAdminRoute(false);
       setIsPreviewRoute(false);
@@ -688,10 +969,16 @@ export default function App() {
       setIsCheckoutCompleteRoute(false);
       setIsBusinessSuiteRoute(false);
       setLandingRoute(null);
+      setCategoryPortal(null);
       setPackageRoute(null);
       setPackageOverlay(null);
       setIsPlannerModalOpen(false);
-      window.scrollTo({ top: 0, behavior: 'auto' });
+      window.requestAnimationFrame(() => {
+        const expEl = document.getElementById('experiences');
+        if (expEl) {
+          expEl.scrollIntoView({ behavior: 'smooth' });
+        }
+      });
     }
   }, [activeCatalogCategory, currentLang]);
 
@@ -851,9 +1138,31 @@ export default function App() {
     );
   }
 
-  // Render Shared Modals Across All Public Routes (Homepage, Category Landing, Individual Package)
+  // Render Shared Modals & Full-Screen Experience Portal Across All Public Routes
   const sharedPublicModals = (
     <>
+      <ExperienceCategoryPortal
+        isOpen={Boolean(categoryPortal)}
+        category={categoryPortal?.category || null}
+        originRect={categoryPortal?.originRect || null}
+        openSignal={categoryPortal?.openSignal || 0}
+        currentLang={currentLang}
+        onLanguageChange={handleLanguageChange}
+        onSwitchCategory={handleSwitchPortalCategory}
+        onRequestClose={handleRequestClosePortal}
+        onCloseComplete={handlePortalCloseComplete}
+        onOpenPackage={handleOpenPackageFromView}
+        onOpenBooking={(cat, dayTourId, islandId) =>
+          handleOpenPlanner(cat, dayTourId, islandId)
+        }
+        disableEscape={Boolean(
+          packageOverlay ||
+            isPlannerModalOpen ||
+            selectedExperienceForModal ||
+            isTermsModalOpen
+        )}
+      />
+
       <PackageDetailModal
         pkg={packageOverlay?.pkg || null}
         currentLang={currentLang}
@@ -862,7 +1171,10 @@ export default function App() {
         onBackToCategory={() => {
           const activePkg = packageOverlay?.pkg;
           if (!activePkg) return;
-          if (landingRoute === activePkg.parentCategory) {
+          if (
+            categoryPortalRef.current?.category === activePkg.parentCategory ||
+            landingRoute === activePkg.parentCategory
+          ) {
             handleClosePackageOverlay();
             return;
           }
@@ -939,8 +1251,8 @@ export default function App() {
     );
   }
 
-  // Render Premium Bilingual SEO Landing Category Pages
-  if (landingRoute) {
+  // Render Premium Bilingual SEO Landing Category Pages (direct external visits / refreshes)
+  if (landingRoute && !categoryPortal) {
     return (
       <>
         <LandingExperiencePage
@@ -977,10 +1289,11 @@ export default function App() {
           onPlanClick={() => handleOpenPlanner()}
         />
 
-        {/* 2. Unified Interactive Experience Discovery & In-Place Category Filtering */}
+        {/* 2. Unified Interactive Experience Discovery & Portal Category Entry */}
         <ExperienceCatalog
           currentLang={currentLang}
           activeCategory={activeCatalogCategory}
+          highlightedCategory={recentlyReturnedCategory}
           onSelectCategory={handleSelectCatalogCategory}
           onOpenPackage={handleOpenPackageFromView}
           onOpenDetails={(exp) => handleSetExperienceModal(exp)}

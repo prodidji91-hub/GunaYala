@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Language, Experience, ExperienceCategory } from '../../types';
 import { ExperienceSelector } from './ExperienceSelector';
 import { DayTripBookingFlow } from './DayTripBookingFlow';
@@ -30,6 +30,19 @@ interface ExperienceBookingModalProps {
   onOpenExperienceDetails?: (exp: Experience) => void;
 }
 
+function resolveFlowPath(
+  initialCategory: ExperienceCategory | undefined,
+  initialPath: PlannerFlowPath
+): PlannerFlowPath {
+  if (initialCategory === 'day-trip') return 'day-trip';
+  if (initialCategory === 'overnight') return 'overnight';
+  if (initialCategory === 'multi-day') return 'multi-day';
+  if (initialCategory === 'sailing') return 'sailing';
+  if (initialCategory === 'catamaran') return 'catamaran';
+  if (initialCategory === 'private-custom') return 'private-custom';
+  return initialPath || 'selector';
+}
+
 export const ExperienceBookingModal: React.FC<ExperienceBookingModalProps> = ({
   isOpen,
   onClose,
@@ -42,23 +55,15 @@ export const ExperienceBookingModal: React.FC<ExperienceBookingModalProps> = ({
   onOpenExperienceDetails,
 }) => {
   const isEs = currentLang === 'es';
+  const isDirectEntry = Boolean(initialCategory) || initialPath !== 'selector';
+  const resolvedInitialPath = resolveFlowPath(initialCategory, initialPath);
 
-  // Determine initial path based on incoming props
-  const getInitialPathFromCategory = (): PlannerFlowPath => {
-    if (initialCategory === 'day-trip') return 'day-trip';
-    if (initialCategory === 'overnight') return 'overnight';
-    if (initialCategory === 'multi-day') return 'multi-day';
-    if (initialCategory === 'sailing') return 'sailing';
-    if (initialCategory === 'catamaran') return 'catamaran';
-    if (initialCategory === 'private-custom') return 'private-custom';
-    return initialPath || 'selector';
-  };
+  const [activePath, setActivePath] = useState<PlannerFlowPath>(resolvedInitialPath);
 
-  const [activePath, setActivePath] = useState<PlannerFlowPath>(getInitialPathFromCategory());
-
-  useEffect(() => {
+  // Synchronously align activePath before paint when opening so ExperienceSelector never flashes
+  useLayoutEffect(() => {
     if (isOpen) {
-      setActivePath(getInitialPathFromCategory());
+      setActivePath(resolveFlowPath(initialCategory, initialPath));
     }
   }, [isOpen, initialPath, initialCategory, initialDayTourPackageId, initialOvernightIslandId]);
 
@@ -75,6 +80,23 @@ export const ExperienceBookingModal: React.FC<ExperienceBookingModalProps> = ({
 
   if (!isOpen) return null;
 
+  // Origin-aware Back: direct package/portal entries return to originating view; general planner returns to selector
+  const handleBackFromFlow = () => {
+    if (isDirectEntry) {
+      onClose();
+      return;
+    }
+    setActivePath('selector');
+  };
+
+  const backAriaLabel = isDirectEntry
+    ? isEs
+      ? 'Volver'
+      : 'Back'
+    : isEs
+    ? 'Volver a Selección'
+    : 'Back to Selection';
+
   return (
     <div
       role="dialog"
@@ -88,10 +110,10 @@ export const ExperienceBookingModal: React.FC<ExperienceBookingModalProps> = ({
             {activePath !== 'selector' && (
               <button
                 type="button"
-                onClick={() => setActivePath('selector')}
+                onClick={handleBackFromFlow}
                 className="min-h-[44px] min-w-[44px] p-2 -ml-1 text-[#475569] hover:text-[#06121e] rounded-xl hover:bg-[#ede5d6] transition-colors flex items-center justify-center cursor-pointer"
-                title={isEs ? 'Volver a Selección' : 'Back to Selection'}
-                aria-label={isEs ? 'Volver a Selección' : 'Back to Selection'}
+                title={backAriaLabel}
+                aria-label={backAriaLabel}
               >
                 <ArrowLeft className="w-5 h-5" />
               </button>
@@ -163,7 +185,7 @@ export const ExperienceBookingModal: React.FC<ExperienceBookingModalProps> = ({
         {activePath === 'day-trip' && (
           <DayTripBookingFlow
             currentLang={currentLang}
-            onBackToSelector={() => setActivePath('selector')}
+            onBackToSelector={handleBackFromFlow}
             initialPackageId={initialDayTourPackageId}
           />
         )}
@@ -171,7 +193,7 @@ export const ExperienceBookingModal: React.FC<ExperienceBookingModalProps> = ({
         {(activePath === 'overnight' || activePath === 'multi-day') && (
           <OvernightFlow
             currentLang={currentLang}
-            onBackToSelector={() => setActivePath('selector')}
+            onBackToSelector={handleBackFromFlow}
             onOpenDetailsModal={onOpenExperienceDetails}
             initialExperienceId={initialOvernightIslandId}
           />
@@ -180,7 +202,7 @@ export const ExperienceBookingModal: React.FC<ExperienceBookingModalProps> = ({
         {(activePath === 'private-custom' || activePath === 'sailing' || activePath === 'catamaran') && (
           <PrivateCustomFlow
             currentLang={currentLang}
-            onBackToSelector={() => setActivePath('selector')}
+            onBackToSelector={handleBackFromFlow}
             initialCharterType={activePath === 'sailing' ? 'sailboat' : activePath === 'catamaran' ? 'catamaran' : 'private-day'}
           />
         )}
