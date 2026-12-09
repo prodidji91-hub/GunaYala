@@ -1086,16 +1086,21 @@ export default function App() {
   // Render Business Suite Dashboard Route (/business-suite)
   if (isBusinessSuiteRoute) {
     return (
-      <BusinessSuiteLayout
-        lang={currentLang}
-        onLanguageChange={handleLanguageChange}
-        onReturnToAdmin={() => {
-          if (typeof window !== 'undefined') {
-            window.history.pushState({}, '', '/admin');
-            setIsBusinessSuiteRoute(false);
-            setIsAdminRoute(true);
-          }
-        }}
+      <AdminAuthGuard
+        onBackToWebsite={handleNavigateToPublic}
+        authorizedContent={
+          <BusinessSuiteLayout
+            lang={currentLang}
+            onLanguageChange={handleLanguageChange}
+            onReturnToAdmin={() => {
+              if (typeof window !== 'undefined') {
+                window.history.pushState({}, '', '/admin');
+                setIsBusinessSuiteRoute(false);
+                setIsAdminRoute(true);
+              }
+            }}
+          />
+        }
       />
     );
   }

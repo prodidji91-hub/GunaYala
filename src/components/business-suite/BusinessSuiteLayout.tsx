@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { BusinessOverviewDashboard } from './BusinessOverviewDashboard';
 import { BusinessSuitePlaceholder } from './BusinessSuitePlaceholder';
+import { LiveReservationsWorkspace } from './LiveReservationsWorkspace';
 import {
   LayoutDashboard,
   Users,
@@ -217,7 +218,7 @@ export const BusinessSuiteLayout: React.FC<BusinessSuiteLayoutProps> = ({
       </aside>
 
       {/* MAIN CONTENT WRAPPER */}
-      <div className={`flex-1 flex flex-col transition-all duration-300 ${isSidebarCollapsed ? 'lg:pl-20' : 'lg:pl-72'}`}>
+      <div className={`flex-1 min-w-0 flex flex-col transition-all duration-300 ${isSidebarCollapsed ? 'lg:pl-20' : 'lg:pl-72'}`}>
         {/* TOP HEADER */}
         <header className="bg-white/95 backdrop-blur-md border-b border-slate-200/80 h-20 px-6 sm:px-8 lg:px-8 sticky top-0 z-40 flex items-center justify-between gap-4 shadow-2xs">
           <div className="flex items-center gap-4 flex-1">
@@ -231,11 +232,11 @@ export const BusinessSuiteLayout: React.FC<BusinessSuiteLayoutProps> = ({
             {/* Demo Mode Badge */}
             <div className="hidden md:inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200/80 text-xs font-mono font-semibold shadow-2xs">
               <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-              <span>Demo Mode — Sample Data</span>
+              <span>{activeModule === 'Reservations' && (import.meta.env.DEV || import.meta.env.VITE_ENABLE_BUSINESS_SUITE_RESERVATIONS === 'true') ? tr('Live data · Read only', 'Datos reales · Solo lectura') : tr('Demo Mode — Sample Data', 'Modo demo — Datos de ejemplo')}</span>
             </div>
 
             {/* Global Search Bar */}
-            <div className="relative hidden xl:block w-64">
+            <div className="relative hidden xl:block w-64 min-w-0">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -251,7 +252,7 @@ export const BusinessSuiteLayout: React.FC<BusinessSuiteLayoutProps> = ({
           <div className="flex items-center gap-3 sm:gap-4">
             <div className="md:hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-mono font-semibold">
               <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-              <span>Demo</span>
+              <span>{activeModule === 'Reservations' && (import.meta.env.DEV || import.meta.env.VITE_ENABLE_BUSINESS_SUITE_RESERVATIONS === 'true') ? tr('Read only', 'Solo lectura') : 'Demo'}</span>
             </div>
 
             {/* Language Toggle */}
@@ -285,7 +286,7 @@ export const BusinessSuiteLayout: React.FC<BusinessSuiteLayoutProps> = ({
         </header>
 
         {/* WORKSPACE VIEW CONTAINER */}
-        <main className="flex-1 px-6 sm:px-8 lg:px-8 py-8 w-full max-w-none">
+        <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-8 w-full max-w-none">
           {activeModule === 'Overview' ? (
             <BusinessOverviewDashboard
               onNavigateModule={(mod, cat) => {
@@ -294,6 +295,8 @@ export const BusinessSuiteLayout: React.FC<BusinessSuiteLayoutProps> = ({
               }}
               lang={currentLang}
             />
+          ) : activeModule === 'Reservations' && (import.meta.env.DEV || import.meta.env.VITE_ENABLE_BUSINESS_SUITE_RESERVATIONS === 'true') ? (
+            <LiveReservationsWorkspace lang={currentLang} />
           ) : (
             <BusinessSuitePlaceholder
               moduleName={activeModule}

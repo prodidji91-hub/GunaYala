@@ -4,10 +4,11 @@ import { AdminDashboard } from './AdminDashboard';
 import { Lock, Mail, Key, Loader2, AlertCircle, LogOut, ArrowLeft, CheckCircle2, ShieldCheck } from 'lucide-react';
 
 interface AdminAuthGuardProps {
+  authorizedContent?: import('react').ReactNode;
   onBackToWebsite: () => void;
 }
 
-export const AdminAuthGuard: React.FC<AdminAuthGuardProps> = ({ onBackToWebsite }) => {
+export const AdminAuthGuard: React.FC<AdminAuthGuardProps> = ({ onBackToWebsite, authorizedContent }) => {
   const [session, setSession] = useState<any>(null);
   const sessionRef = useRef<any>(null);
   const [isLoadingAuth, setIsLoadingAuth] = useState<boolean>(true);
@@ -860,7 +861,7 @@ export const AdminAuthGuard: React.FC<AdminAuthGuardProps> = ({ onBackToWebsite 
         </button>
       </div>
 
-      <AdminDashboard onBackToWebsite={onBackToWebsite} />
+      {authorizedContent ?? <AdminDashboard onBackToWebsite={onBackToWebsite} />}
     </div>
   );
 };
